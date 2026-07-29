@@ -65,10 +65,7 @@ const selectedDateFormatter = new Intl.DateTimeFormat("ru-RU", {
 function BrandMark() {
   return (
     <span className="brandMark" aria-hidden="true">
-      <i className="bridgeHead" />
-      <i className="bridgeBody" />
-      <i className="bridgeLeg" />
-      <i className="bridgeArm" />
+      <img src="/shoulder-bridge-logo.png" alt="" />
     </span>
   );
 }
@@ -130,12 +127,11 @@ export default function Home() {
           </div>
         </div>
         <div className="heroVisual" aria-hidden="true">
-          <div className="sun" />
-          <div className="arch archOne" />
-          <div className="arch archTwo" />
-          <div className="mat">
-            <span className="matLine" />
-          </div>
+          <img
+            className="heroIllustration"
+            src="/hero-shoulder-bridge.png"
+            alt=""
+          />
           <p className="visualNote">пространство<br />для себя</p>
         </div>
         <div className="heroFoot">
