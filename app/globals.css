@@ -187,32 +187,29 @@ h2 { font-size: clamp(43px, 5vw, 74px); }
   border-radius: 50% 50% 4% 4%;
   background: linear-gradient(150deg, #b9c6b9, #f0d9c9);
 }
-.portraitShape::before {
-  content: "";
-  width: 44%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: rgba(255,255,255,.42);
-  box-shadow: 0 120px 0 65px rgba(255,255,255,.28);
-}
-.portraitShape span { position: absolute; font-size: 10px; letter-spacing: .18em; text-transform: uppercase; }
+.portraitShape img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .portrait > p { font-size: 11px; letter-spacing: .1em; }
 .aboutCopy { align-self: center; }
 .aboutCopy h2 { margin-bottom: 38px; }
 .credential { border-top: 1px solid rgba(39,53,47,.3); border-bottom: 1px solid rgba(39,53,47,.3); margin-top: 42px; padding: 24px 0; display: grid; grid-template-columns: 150px 1fr; gap: 30px; }
-.credential span { font-family: Georgia, serif; font-style: italic; font-size: 18px; }
+.credential a { font-family: Georgia, serif; font-style: italic; font-size: 18px; }
 .credential p { margin: 0; font-size: 14px; line-height: 1.6; }
 .demoNote { font-size: 11px; opacity: .65; }
+.studyList { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin-top: 22px; background: rgba(39,53,47,.2); }
+.studyList p { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 15px; background: #dce2da; font-size: 12px; }
+.studyList b { font-family: Georgia, serif; font-size: 16px; font-weight: 400; }
+.studyList span { opacity: .72; }
 
 .classes { background: var(--paper); }
 .sectionHeading { max-width: 670px; margin-bottom: 55px; }
 .sectionHeading h2 { margin-bottom: 20px; }
 .sectionHeading > p:last-child { color: #65716b; }
-.priceGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.priceGrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
 .priceCard { position: relative; min-height: 460px; padding: 34px; border: 1px solid var(--line); display: flex; flex-direction: column; background: rgba(255,255,255,.45); }
 .priceCard.featured { background: var(--forest); color: white; transform: translateY(-12px); }
 .badge { position: absolute; top: 18px; right: 18px; font-size: 8px; letter-spacing: .14em; }
 .price { margin: 35px 0 0; font-family: Georgia, serif; font-size: 52px; }
+.scheduleTime { font-size: clamp(32px, 4vw, 50px); }
 .priceNote { margin: 0 0 25px; font-size: 12px; opacity: .7; }
 .priceCard ul { list-style: none; padding: 22px 0; margin: 0; border-top: 1px solid currentColor; opacity: .85; font-size: 14px; line-height: 2.2; }
 .priceCard > a { margin-top: auto; display: flex; justify-content: space-between; padding-top: 17px; border-top: 1px solid currentColor; font-size: 13px; }
@@ -281,6 +278,7 @@ footer > div > a:not(.brand) { display: block; margin: 10px 0; font-size: 13px; 
   .benefit { padding: 25px; }
   .about { gap: 55px; }
   .credential { grid-template-columns: 1fr; gap: 10px; }
+  .studyList { grid-template-columns: 1fr; }
   .priceGrid { gap: 12px; }
   .calendar { margin: 0 -10px; padding: 18px 12px; }
   .slotGrid { gap: 4px; }

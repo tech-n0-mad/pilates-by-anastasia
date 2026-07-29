@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
 
-const title = "Lina Mat Pilates — пилатес онлайн";
+const title = "Pilates by Anastasia — пилатес онлайн";
 const description =
-  "Осознанные онлайн-занятия пилатесом на мате: группы для начинающих и продолжающих, индивидуальные встречи в Zoom.";
+  "Бесплатные онлайн-занятия пилатесом на мате с Анастасией: группы для начинающих и продолжающих в Zoom.";
 
 export async function generateMetadata(): Promise<Metadata> {
   const requestHeaders = await headers();
@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
       title,
       description,
       type: "website",
-      images: [{ url: socialImage, width: 1732, height: 909, alt: "Lina Mat Pilates" }],
+      images: [{ url: socialImage, width: 1732, height: 909, alt: "Pilates by Anastasia" }],
     },
     twitter: {
       card: "summary_large_image",

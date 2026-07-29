@@ -20,33 +20,27 @@ const benefits = [
   },
 ];
 
-const prices = [
+const classes = [
   {
-    name: "Первое знакомство",
-    price: "35 zł",
-    note: "групповое занятие · 50 минут",
-    features: ["Знакомство с базовыми принципами", "Проверка техники", "Подходит новичкам"],
-  },
-  {
-    name: "Месяц в движении",
-    price: "189 zł",
-    note: "4 групповых занятия",
-    features: ["Группа до 8 человек", "Выбор уровня", "Записи на 7 дней"],
+    name: "Мягкий старт",
+    price: "Вторник · 19:00",
+    note: "по времени Кракова · 60 минут",
+    features: ["Для начинающих", "Акцент на осанку", "Подойдёт тем, кто много работает за компьютером"],
     featured: true,
   },
   {
-    name: "Индивидуально",
-    price: "120 zł",
-    note: "персональное занятие · 55 минут",
-    features: ["Персональная программа", "Разбор целей", "Гибкое расписание"],
+    name: "Всё тело",
+    price: "Суббота · 09:00",
+    note: "по времени Кракова · 60 минут",
+    features: ["Для продолжающих", "Подходит после йоги или силовых тренировок", "Более интенсивная практика для всего тела"],
   },
 ];
 
 const slots = [
-  { day: "ПН", date: "03", time: "19:00", level: "Мягкий старт" },
-  { day: "СР", date: "05", time: "09:00", level: "Продолжающие" },
-  { day: "ЧТ", date: "06", time: "19:00", level: "Мягкий старт" },
-  { day: "СБ", date: "08", time: "11:00", level: "Все уровни" },
+  { day: "ВТ", date: "04", time: "19:00", level: "Мягкий старт" },
+  { day: "СБ", date: "08", time: "09:00", level: "Продолжающие" },
+  { day: "ВТ", date: "11", time: "19:00", level: "Мягкий старт" },
+  { day: "СБ", date: "15", time: "09:00", level: "Продолжающие" },
 ];
 
 export default function Home() {
@@ -57,9 +51,9 @@ export default function Home() {
   return (
     <main>
       <header className="nav">
-        <a className="brand" href="#top" aria-label="Lina Mat Pilates — на главную">
-          <span className="brandMark">L</span>
-          <span>Lina Mat Pilates</span>
+        <a className="brand" href="#top" aria-label="Pilates by Anastasia — на главную">
+          <span className="brandMark">A</span>
+          <span>Pilates by Anastasia</span>
         </a>
         <nav aria-label="Основная навигация">
           <a href="#method">Подход</a>
@@ -94,7 +88,7 @@ export default function Home() {
         </div>
         <div className="heroFoot">
           <span>● В прямом эфире</span>
-          <span>50–55 минут</span>
+          <span>60 минут</span>
           <span>RU</span>
         </div>
       </section>
@@ -122,42 +116,49 @@ export default function Home() {
       </section>
 
       <section className="about section" id="about">
-        <div className="portrait" aria-label="Место для фотографии инструктора">
-          <div className="portraitShape"><span>ваше фото</span></div>
+        <div className="portrait">
+          <div className="portraitShape">
+            <img src="/photo_2026-03-17_21-53-58.jpg" alt="Анастасия, инструктор по Mat Pilates, на коврике" />
+          </div>
           <p>Краков · онлайн по всему миру</p>
         </div>
         <div className="aboutCopy">
           <p className="eyebrow">ВАШ ИНСТРУКТОР</p>
-          <h2>Лина — рядом,<br />пока вы движетесь</h2>
+          <h2>Привет! Я Настя</h2>
           <p className="largeText">
-            Я создаю спокойное пространство, где можно знакомиться со своим телом
-            без давления и двигаться в своём темпе.
+            Я инструктор по Mat Pilates. Сейчас провожу бесплатные онлайн-занятия
+            для друзей и знакомых, чтобы наработать практику.
           </p>
           <div className="credential">
-            <span>Balanced Body®</span>
-            <p>Пройдены три этапа подготовки по работе на мате, включая занятия со всеми типами малого оборудования.</p>
+            <a href="https://www.pilates.com/pilates-certification/" target="_blank" rel="noreferrer">Balanced Body® ↗</a>
+            <p>Прошла обучение в одной из известных и авторитетных школ пилатеса.</p>
           </div>
-          <p className="demoNote">Имя и фотография используются как временный контент учебной версии.</p>
+          <div className="studyList">
+            <p><b>Mat 1</b><span>базовый пилатес на мате</span></p>
+            <p><b>Mat 2</b><span>продвинутый пилатес на мате</span></p>
+            <p><b>Mat 3</b><span>мяч, ролл, резинки и кольцо</span></p>
+            <p><b>Movement Principles</b><span>принципы движения и адаптация упражнений</span></p>
+          </div>
         </div>
       </section>
 
       <section className="classes section" id="classes">
         <div className="sectionHeading">
-          <p className="eyebrow">ФОРМАТЫ ЗАНЯТИЙ</p>
-          <h2>Выберите свой ритм</h2>
-          <p>Демонстрационные тарифы — их легко заменить перед запуском.</p>
+          <p className="eyebrow">ГРУППОВЫЕ ЗАНЯТИЯ</p>
+          <h2>Два уровня практики</h2>
+          <p>Пока занятия бесплатные. Всё, что понадобится, — коврик, Zoom и один свободный час.</p>
         </div>
         <div className="priceGrid">
-          {prices.map((price) => (
-            <article className={`priceCard ${price.featured ? "featured" : ""}`} key={price.name}>
-              {price.featured && <span className="badge">ПОПУЛЯРНЫЙ ВЫБОР</span>}
-              <h3>{price.name}</h3>
-              <p className="price">{price.price}</p>
-              <p className="priceNote">{price.note}</p>
+          {classes.map((item) => (
+            <article className={`priceCard ${item.featured ? "featured" : ""}`} key={item.name}>
+              {item.featured && <span className="badge">ДЛЯ НАЧИНАЮЩИХ</span>}
+              <h3>{item.name}</h3>
+              <p className="price scheduleTime">{item.price}</p>
+              <p className="priceNote">{item.note}</p>
               <ul>
-                {price.features.map((feature) => <li key={feature}>✓ {feature}</li>)}
+                {item.features.map((feature) => <li key={feature}>✓ {feature}</li>)}
               </ul>
-              <a href="#booking">Выбрать <span>→</span></a>
+              <a href="#booking">Записаться бесплатно <span>→</span></a>
             </article>
           ))}
         </div>
@@ -173,7 +174,7 @@ export default function Home() {
         <div className="calendar">
           <div className="calendarHead">
             <button type="button" aria-label="Предыдущая неделя">←</button>
-            <strong>3–9 августа</strong>
+            <strong>4–15 августа</strong>
             <button type="button" aria-label="Следующая неделя">→</button>
           </div>
           <div className="slotGrid">
@@ -219,7 +220,7 @@ export default function Home() {
 
       <footer>
         <div className="footerBrand">
-          <a className="brand" href="#top"><span className="brandMark">L</span><span>Lina Mat Pilates</span></a>
+          <a className="brand" href="#top"><span className="brandMark">A</span><span>Pilates by Anastasia</span></a>
           <p>Мягкая сила.<br />Осознанное движение.</p>
         </div>
         <div>
@@ -234,7 +235,7 @@ export default function Home() {
           <a href="#booking">Telegram</a>
           <a href="#booking">Instagram</a>
         </div>
-        <p className="copyright">© 2026 Lina Mat Pilates · Учебная версия</p>
+        <p className="copyright">© 2026 Pilates by Anastasia · Учебная версия</p>
       </footer>
     </main>
   );
