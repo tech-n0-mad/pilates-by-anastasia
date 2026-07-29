@@ -36,23 +36,75 @@ const classes = [
   },
 ];
 
-const slots = [
-  { day: "ВТ", date: "04", time: "19:00", level: "Мягкий старт" },
-  { day: "СБ", date: "08", time: "09:00", level: "Продолжающие" },
-  { day: "ВТ", date: "11", time: "19:00", level: "Мягкий старт" },
-  { day: "СБ", date: "15", time: "09:00", level: "Продолжающие" },
-];
+function buildUpcomingSlots() {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 30);
+  const result = [];
+
+  for (const date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
+    const weekday = date.getDay();
+    if (weekday === 2) {
+      result.push({ date: new Date(date), day: "ВТ", time: "19:00", level: "Мягкий старт" });
+    }
+    if (weekday === 6) {
+      result.push({ date: new Date(date), day: "СБ", time: "09:00", level: "Продолжающие" });
+    }
+  }
+
+  return result;
+}
+
+const monthFormatter = new Intl.DateTimeFormat("ru-RU", { month: "long" });
+const selectedDateFormatter = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric",
+  month: "long",
+});
+
+function BrandMark() {
+  return (
+    <span className="brandMark" aria-hidden="true">
+      <i className="bridgeHead" />
+      <i className="bridgeBody" />
+      <i className="bridgeLeg" />
+      <i className="bridgeArm" />
+    </span>
+  );
+}
 
 export default function Home() {
+  const slots = useMemo(buildUpcomingSlots, []);
   const [selectedSlot, setSelectedSlot] = useState(0);
+  const [schedulePage, setSchedulePage] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const selected = useMemo(() => slots[selectedSlot], [selectedSlot]);
+  const slotsPerPage = 4;
+  const maxSchedulePage = Math.max(0, Math.ceil(slots.length / slotsPerPage) - 1);
+  const visibleSlots = slots.slice(
+    schedulePage * slotsPerPage,
+    schedulePage * slotsPerPage + slotsPerPage,
+  );
+  const rangeStart = visibleSlots[0]?.date;
+  const rangeEnd = visibleSlots[visibleSlots.length - 1]?.date;
+  const rangeLabel = rangeStart && rangeEnd
+    ? rangeStart.getMonth() === rangeEnd.getMonth()
+      ? `${rangeStart.getDate()}–${rangeEnd.getDate()} ${monthFormatter.format(rangeEnd)}`
+      : `${rangeStart.getDate()} ${monthFormatter.format(rangeStart)} — ${rangeEnd.getDate()} ${monthFormatter.format(rangeEnd)}`
+    : "Ближайшие 30 дней";
+
+  function changeSchedulePage(nextPage: number) {
+    const safePage = Math.min(Math.max(nextPage, 0), maxSchedulePage);
+    setSchedulePage(safePage);
+    setSelectedSlot(safePage * slotsPerPage);
+    setSubmitted(false);
+  }
 
   return (
     <main>
       <header className="nav">
         <a className="brand" href="#top" aria-label="Pilates by Anastasia — на главную">
-          <span className="brandMark">A</span>
+          <BrandMark />
           <span>Pilates by Anastasia</span>
         </a>
         <nav aria-label="Основная навигация">
@@ -151,7 +203,6 @@ export default function Home() {
         <div className="priceGrid">
           {classes.map((item) => (
             <article className={`priceCard ${item.featured ? "featured" : ""}`} key={item.name}>
-              {item.featured && <span className="badge">ДЛЯ НАЧИНАЮЩИХ</span>}
               <h3>{item.name}</h3>
               <p className="price scheduleTime">{item.price}</p>
               <p className="priceNote">{item.note}</p>
@@ -173,24 +224,41 @@ export default function Home() {
         </div>
         <div className="calendar">
           <div className="calendarHead">
-            <button type="button" aria-label="Предыдущая неделя">←</button>
-            <strong>4–15 августа</strong>
-            <button type="button" aria-label="Следующая неделя">→</button>
+            <button
+              type="button"
+              aria-label="Предыдущие даты"
+              disabled={schedulePage === 0}
+              onClick={() => changeSchedulePage(schedulePage - 1)}
+            >
+              ←
+            </button>
+            <strong>{rangeLabel}</strong>
+            <button
+              type="button"
+              aria-label="Следующие даты"
+              disabled={schedulePage === maxSchedulePage}
+              onClick={() => changeSchedulePage(schedulePage + 1)}
+            >
+              →
+            </button>
           </div>
           <div className="slotGrid">
-            {slots.map((slot, index) => (
+            {visibleSlots.map((slot, index) => {
+              const absoluteIndex = schedulePage * slotsPerPage + index;
+              return (
               <button
                 type="button"
-                className={`slot ${selectedSlot === index ? "selected" : ""}`}
-                onClick={() => { setSelectedSlot(index); setSubmitted(false); }}
-                key={`${slot.day}-${slot.time}`}
+                className={`slot ${selectedSlot === absoluteIndex ? "selected" : ""}`}
+                onClick={() => { setSelectedSlot(absoluteIndex); setSubmitted(false); }}
+                key={slot.date.toISOString()}
               >
                 <span>{slot.day}</span>
-                <strong>{slot.date}</strong>
+                <strong>{slot.date.getDate()}</strong>
                 <b>{slot.time}</b>
                 <small>{slot.level}</small>
               </button>
-            ))}
+              );
+            })}
           </div>
           <form
             className="bookingForm"
@@ -199,7 +267,12 @@ export default function Home() {
               setSubmitted(true);
             }}
           >
-            <p>Вы выбрали: <strong>{selected.day}, {selected.date} августа · {selected.time}</strong></p>
+            <p>
+              Вы выбрали:{" "}
+              <strong>
+                {selected.day}, {selectedDateFormatter.format(selected.date)} · {selected.time}
+              </strong>
+            </p>
             <label>
               <span>Ваше имя</span>
               <input required name="name" placeholder="Как к вам обращаться?" />
@@ -220,7 +293,7 @@ export default function Home() {
 
       <footer>
         <div className="footerBrand">
-          <a className="brand" href="#top"><span className="brandMark">A</span><span>Pilates by Anastasia</span></a>
+          <a className="brand" href="#top"><BrandMark /><span>Pilates by Anastasia</span></a>
           <p>Мягкая сила.<br />Осознанное движение.</p>
         </div>
         <div>

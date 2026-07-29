@@ -37,15 +37,38 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 .brand { display: inline-flex; align-items: center; gap: 11px; font-weight: 700; letter-spacing: .02em; }
 .brandMark {
-  display: grid;
-  place-items: center;
+  position: relative;
+  display: inline-block;
   width: 32px;
   height: 32px;
-  border: 1px solid currentColor;
-  border-radius: 50% 50% 46% 54%;
-  font-family: Georgia, serif;
-  font-style: italic;
-  font-size: 17px;
+  flex: 0 0 32px;
+  border-bottom: 1px solid currentColor;
+}
+.brandMark i { position: absolute; display: block; background: currentColor; }
+.bridgeHead { width: 5px; height: 5px; left: 3px; bottom: 5px; border-radius: 50%; }
+.bridgeBody {
+  width: 17px;
+  height: 1px;
+  left: 7px;
+  bottom: 10px;
+  transform: rotate(-26deg);
+  transform-origin: left center;
+}
+.bridgeLeg {
+  width: 12px;
+  height: 1px;
+  right: 0;
+  bottom: 8px;
+  transform: rotate(56deg);
+  transform-origin: right center;
+}
+.bridgeArm {
+  width: 14px;
+  height: 1px;
+  left: 6px;
+  bottom: 4px;
+  transform: rotate(5deg);
+  transform-origin: left center;
 }
 .nav nav { display: flex; gap: 32px; }
 .nav nav a, .textLink { position: relative; }
@@ -207,7 +230,6 @@ h2 { font-size: clamp(43px, 5vw, 74px); }
 .priceGrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
 .priceCard { position: relative; min-height: 460px; padding: 34px; border: 1px solid var(--line); display: flex; flex-direction: column; background: rgba(255,255,255,.45); }
 .priceCard.featured { background: var(--forest); color: white; transform: translateY(-12px); }
-.badge { position: absolute; top: 18px; right: 18px; font-size: 8px; letter-spacing: .14em; }
 .price { margin: 35px 0 0; font-family: Georgia, serif; font-size: 52px; }
 .scheduleTime { font-size: clamp(32px, 4vw, 50px); }
 .priceNote { margin: 0 0 25px; font-size: 12px; opacity: .7; }
@@ -220,6 +242,7 @@ h2 { font-size: clamp(43px, 5vw, 74px); }
 .calendar { background: var(--paper); padding: 30px; box-shadow: 0 25px 70px rgba(70,53,43,.12); }
 .calendarHead { display: flex; justify-content: space-between; align-items: center; padding-bottom: 22px; }
 .calendarHead button { border: 0; background: transparent; cursor: pointer; }
+.calendarHead button:disabled { cursor: default; opacity: .25; }
 .slotGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .slot { display: flex; flex-direction: column; align-items: center; padding: 17px 8px; border: 1px solid var(--line); background: transparent; cursor: pointer; transition: .2s ease; }
 .slot:hover, .slot.selected { background: var(--forest); color: white; }
