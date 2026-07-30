@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { buildUpcomingSlots, type ScheduleSlot } from "@/lib/schedule";
+import { useEffect, useMemo, useState } from "react";
+import { buildUpcomingSlots, getSessionId, type ScheduleSlot } from "@/lib/schedule";
 
 const monthFormatter = new Intl.DateTimeFormat("ru-RU", {
   month: "long",
@@ -21,11 +21,15 @@ export default function BookingSection() {
   const slots = useMemo(() => buildUpcomingSlots(), []);
   const [selectedSlot, setSelectedSlot] = useState(0);
   const [schedulePage, setSchedulePage] = useState(0);
+  const [cancelledSessions, setCancelledSessions] = useState<Set<string>>(new Set());
   const [state, setState] = useState<{
     status: "idle" | "sending" | "success" | "error";
     message?: string;
   }>({ status: "idle" });
   const selected = slots[selectedSlot];
+  const selectedCancelled = selected
+    ? cancelledSessions.has(getSessionId(selected.date, selected.classType))
+    : false;
   const slotsPerPage = 4;
   const maxSchedulePage = Math.max(0, Math.ceil(slots.length / slotsPerPage) - 1);
   const visibleSlots = slots.slice(
@@ -42,7 +46,37 @@ export default function BookingSection() {
         : `${rangeStart.getUTCDate()} ${monthFormatter.format(rangeStart)} — ${rangeEnd.getUTCDate()} ${monthFormatter.format(rangeEnd)}`
       : "Ближайшие 30 дней";
 
+  useEffect(() => {
+    let active = true;
+    fetch("/api/schedule")
+      .then((response) => response.json())
+      .then((payload: { cancelled?: string[] }) => {
+        if (!active) return;
+        const cancelled = new Set(payload.cancelled ?? []);
+        setCancelledSessions(cancelled);
+        setSelectedSlot((current) => {
+          const currentSlot = slots[current];
+          if (
+            currentSlot &&
+            !cancelled.has(getSessionId(currentSlot.date, currentSlot.classType))
+          ) {
+            return current;
+          }
+          const next = slots.findIndex(
+            (slot) => !cancelled.has(getSessionId(slot.date, slot.classType)),
+          );
+          return next >= 0 ? next : current;
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [slots]);
+
   function chooseSlot(index: number) {
+    const slot = slots[index];
+    if (!slot || cancelledSessions.has(getSessionId(slot.date, slot.classType))) return;
     setSelectedSlot(index);
     setState({ status: "idle" });
   }
@@ -50,7 +84,14 @@ export default function BookingSection() {
   function changeSchedulePage(nextPage: number) {
     const safePage = Math.min(Math.max(nextPage, 0), maxSchedulePage);
     setSchedulePage(safePage);
-    chooseSlot(safePage * slotsPerPage);
+    const first = safePage * slotsPerPage;
+    const nextAvailable = slots.findIndex(
+      (slot, index) =>
+        index >= first &&
+        index < first + slotsPerPage &&
+        !cancelledSessions.has(getSessionId(slot.date, slot.classType)),
+    );
+    if (nextAvailable >= 0) chooseSlot(nextAvailable);
   }
 
   async function submitBooking(event: React.FormEvent<HTMLFormElement>) {
@@ -131,23 +172,38 @@ export default function BookingSection() {
           {visibleSlots.map((slot: ScheduleSlot, index) => {
             const absoluteIndex = schedulePage * slotsPerPage + index;
             const date = asDate(slot.date);
+            const cancelled = cancelledSessions.has(
+              getSessionId(slot.date, slot.classType),
+            );
             return (
               <button
                 type="button"
-                className={`slot ${selectedSlot === absoluteIndex ? "selected" : ""}`}
+                className={`slot ${selectedSlot === absoluteIndex ? "selected" : ""} ${cancelled ? "cancelled" : ""}`}
                 onClick={() => chooseSlot(absoluteIndex)}
                 key={`${slot.date}-${slot.classType}`}
                 aria-pressed={selectedSlot === absoluteIndex}
+                disabled={cancelled}
+                aria-label={
+                  cancelled
+                    ? `${slot.title}, ${slot.date}, занятие отменено`
+                    : undefined
+                }
               >
                 <span>{slot.day}</span>
                 <strong>{date.getUTCDate()}</strong>
                 <b>{slot.time}</b>
-                <small>{slot.level}</small>
+                <small>{cancelled ? "Занятие отменено" : slot.level}</small>
               </button>
             );
           })}
         </div>
 
+        {selectedCancelled ? (
+          <div className="cancelledBookingNotice" role="status">
+            <strong>Это занятие отменено</strong>
+            <p>Выберите другую доступную дату в расписании.</p>
+          </div>
+        ) : (
         <form className="bookingForm" onSubmit={submitBooking}>
           <p>
             Вы выбрали:{" "}
@@ -198,6 +254,7 @@ export default function BookingSection() {
             <p className="formError" role="alert">{state.message}</p>
           )}
         </form>
+        )}
       </div>
     </section>
   );

@@ -215,6 +215,13 @@ h2 { font-size: clamp(43px, 5vw, 74px); }
 .slotGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .slot { display: flex; flex-direction: column; align-items: center; padding: 17px 8px; border: 1px solid var(--line); background: transparent; cursor: pointer; transition: .2s ease; }
 .slot:hover, .slot.selected { background: var(--forest); color: white; }
+.slot.cancelled, .slot.cancelled:hover {
+  cursor: not-allowed;
+  border-color: rgba(135,78,67,.28);
+  background: #eee4e1;
+  color: #7b554c;
+  opacity: .78;
+}
 .slot span { font-size: 9px; letter-spacing: .16em; }
 .slot strong { margin: 5px 0 12px; font-family: Georgia, serif; font-size: 25px; font-weight: 400; }
 .slot b { font-size: 13px; }
@@ -252,6 +259,13 @@ h2 { font-size: clamp(43px, 5vw, 74px); }
 .button:disabled { cursor: wait; opacity: .65; transform: none; }
 .success { padding: 12px; background: #dce6dc; font-size: 12px; }
 .formError { padding: 12px; background: #f4d7d1; color: #713d35; font-size: 12px; }
+.cancelledBookingNotice {
+  margin-top: 26px;
+  padding: 18px;
+  border-left: 4px solid #b96b5d;
+  background: #f5e5df;
+}
+.cancelledBookingNotice p { margin: 6px 0 0; font-size: 12px; }
 
 .statusPage {
   min-height: 100vh;
@@ -333,6 +347,122 @@ h2 { font-size: clamp(43px, 5vw, 74px); }
 .adminIntegration .button { min-width: 0; margin-top: 18px; }
 .integrationError { color: #82483e; }
 .adminBookings { margin-top: 45px; }
+.adminClasses { margin-top: 45px; }
+.pastClasses { margin-top: 55px; }
+.adminClassGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.adminClassCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  transition: transform .2s ease, border-color .2s ease;
+}
+.adminClassCard:hover { transform: translateY(-2px); border-color: var(--forest); }
+.adminClassCard.cancelled { border-left: 4px solid #b96b5d; background: #f5ebe7; }
+.adminClassCard > div:first-child { display: grid; align-content: start; }
+.adminClassCard > div:first-child > span {
+  font-size: 10px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.adminClassCard strong {
+  margin: 8px 0 3px;
+  font-family: Georgia, serif;
+  font-size: 25px;
+  font-weight: 400;
+}
+.adminClassCard small { color: #65716b; }
+.adminClassCard > .statusBadge { grid-column: 1 / -1; justify-self: start; }
+.adminClassCounts {
+  display: flex;
+  gap: 15px;
+  align-items: start;
+  text-align: right;
+  font-size: 10px;
+  color: #65716b;
+}
+.adminClassCounts span { display: grid; }
+.adminClassCounts b {
+  font-family: Georgia, serif;
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--ink);
+}
+.statusBadge.scheduled { background: #dce8de; color: #355540; }
+.classSessionHeader { margin-bottom: 35px; }
+.adminBackLink {
+  display: inline-block;
+  margin-bottom: 30px;
+  border-bottom: 1px solid currentColor;
+  font-size: 12px;
+}
+.classSessionDate { margin: 18px 0 0; color: #65716b; }
+.classSessionActions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 35px;
+  align-items: center;
+  margin: 32px 0;
+  padding: 28px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.classSessionActions h2 { font-size: clamp(28px, 4vw, 42px); }
+.classSessionActions p { margin: 8px 0 0; font-size: 13px; color: #65716b; }
+.classSessionActions .button { min-width: 240px; }
+.classCancelPanel { min-width: 260px; }
+.classCancelPanel summary {
+  padding: 14px 18px;
+  background: #874e43;
+  color: white;
+  cursor: pointer;
+  list-style: none;
+  text-align: center;
+  font-size: 12px;
+}
+.classCancelPanel summary::-webkit-details-marker { display: none; }
+.classCancelPanel form {
+  margin-top: 10px;
+  padding: 18px;
+  border: 1px solid rgba(142,77,65,.25);
+  background: #f7e8e3;
+}
+.classCancelPanel label span {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 10px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.classCancelPanel textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+.classCancelPanel .adminDangerButton { margin-top: 12px; }
+.classCancelledNotice { border-left-color: #b96b5d; background: #f5e5df; }
+.attendanceBadge {
+  display: inline-block;
+  padding: 6px 9px;
+  border-radius: 999px;
+  background: #eceae3;
+  font-size: 10px;
+}
+.attendanceBadge.attended { background: #dce8de; color: #355540; }
+.attendanceBadge.no_show { background: #f3dfc7; color: #75552f; }
+.attendanceActions { display: flex; flex-wrap: wrap; gap: 10px; }
+.classSessionTable { min-width: 880px; }
 .adminSectionHead { margin-bottom: 20px; }
 .adminSectionHead > span { padding-top: 10px; font-size: 12px; color: #65716b; }
 .adminFilters {
@@ -483,6 +613,11 @@ footer > div > a:not(.brand) { display: block; margin: 10px 0; font-size: 13px; 
   .adminIntegrationHead, .adminSectionHead { align-items: start; flex-direction: column; gap: 14px; }
   .adminFilters { grid-template-columns: 1fr; }
   .adminFilterActions { margin-top: 4px; }
+  .adminClassGrid { grid-template-columns: 1fr; }
+  .adminClassCard { grid-template-columns: 1fr; gap: 15px; }
+  .adminClassCounts { justify-content: start; text-align: left; }
+  .classSessionActions { grid-template-columns: 1fr; align-items: start; }
+  .classCancelPanel { width: 100%; min-width: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

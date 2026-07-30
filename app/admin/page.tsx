@@ -1,6 +1,14 @@
 import { env } from "cloudflare:workers";
 import { chatGPTSignOutPath, requireChatGPTUser } from "@/app/chatgpt-auth";
-import { formatClassDate, getClassTitle, type ClassType } from "@/lib/schedule";
+import { type AttendanceStatus, type ClassSessionStatus } from "@/lib/class-sessions";
+import {
+  buildUpcomingSlots,
+  formatClassDate,
+  getSessionId,
+  getClassTitle,
+  type ClassType,
+  type ScheduleSlot,
+} from "@/lib/schedule";
 import { getTelegramWebhookStatus } from "@/lib/telegram";
 import type { RuntimeEnv } from "@/lib/runtime-env";
 
@@ -16,7 +24,14 @@ type BookingRow = {
   class_type: ClassType;
   class_time: string;
   status: "booked" | "cancelled";
+  attendance_status: AttendanceStatus;
   created_at: number;
+};
+
+type ClassSessionRow = {
+  id: string;
+  status: ClassSessionStatus;
+  cancellation_note: string | null;
 };
 
 type DeliveryRow = {
@@ -118,10 +133,10 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
     );
   }
 
-  const [bookingRows, deliveryRows, telegram] = await Promise.all([
+  const [bookingRows, deliveryRows, sessionRows, telegram] = await Promise.all([
     runtimeEnv.DB.prepare(
       `SELECT id, source, attendee_name, attendee_email, telegram_user_id,
-       class_date, class_type, class_time, status, created_at
+       class_date, class_type, class_time, status, attendance_status, created_at
        FROM bookings ORDER BY class_date ASC, class_time ASC, created_at DESC LIMIT 300`,
     ).all<BookingRow>(),
     runtimeEnv.DB.prepare(
@@ -129,11 +144,35 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
        FROM notification_outbox WHERE booking_id IS NOT NULL
        GROUP BY booking_id, channel, template, status`,
     ).all<DeliveryRow>(),
+    runtimeEnv.DB.prepare(
+      `SELECT id, status, cancellation_note FROM class_sessions`,
+    ).all<ClassSessionRow>(),
     getTelegramWebhookStatus(runtimeEnv),
   ]);
 
   const today = warsawToday();
   const allBookings = bookingRows.results;
+  const sessionOverrides = new Map(sessionRows.results.map((row) => [row.id, row]));
+  const slotsById = new Map<string, ScheduleSlot>();
+  for (const slot of buildUpcomingSlots()) {
+    slotsById.set(getSessionId(slot.date, slot.classType), slot);
+  }
+  for (const booking of allBookings) {
+    const id = getSessionId(booking.class_date, booking.class_type);
+    if (!slotsById.has(id)) {
+      slotsById.set(id, {
+        date: booking.class_date,
+        day: booking.class_type === "beginner" ? "ВТ" : "СБ",
+        time: booking.class_type === "beginner" ? "19:00" : "09:00",
+        classType: booking.class_type,
+        level:
+          booking.class_type === "beginner"
+            ? "Для начинающих"
+            : "Для продолжающих",
+        title: getClassTitle(booking.class_type),
+      });
+    }
+  }
   const deliveryByBooking = new Map<string, DeliveryRow[]>();
   for (const row of deliveryRows.results) {
     const current = deliveryByBooking.get(row.booking_id) ?? [];
@@ -170,6 +209,30 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
     .filter((row) => row.status === "failed")
     .reduce((sum, row) => sum + Number(row.count), 0);
   const notice = actionMessage(params.action);
+  const sessionSummary = [...slotsById.entries()].map(([id, slot]) => {
+    const bookings = allBookings.filter(
+      (booking) =>
+        booking.class_date === slot.date && booking.class_type === slot.classType,
+    );
+    const active = bookings.filter((booking) => booking.status === "booked");
+    return {
+      id,
+      slot,
+      status: sessionOverrides.get(id)?.status ?? "scheduled",
+      booked: active.length,
+      cancelled: bookings.length - active.length,
+      attended: active.filter((booking) => booking.attendance_status === "attended").length,
+      noShow: active.filter((booking) => booking.attendance_status === "no_show").length,
+      unmarked: active.filter((booking) => booking.attendance_status === "unmarked").length,
+    };
+  });
+  const upcomingSessions = sessionSummary
+    .filter((session) => session.slot.date >= today)
+    .sort((a, b) => a.slot.date.localeCompare(b.slot.date));
+  const recentPastSessions = sessionSummary
+    .filter((session) => session.slot.date < today && session.booked + session.cancelled > 0)
+    .sort((a, b) => b.slot.date.localeCompare(a.slot.date))
+    .slice(0, 16);
 
   const gmailReady = Boolean(
     runtimeEnv.GOOGLE_CLIENT_ID &&
@@ -184,7 +247,7 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
       <header className="adminHeader">
         <div>
           <p className="eyebrow">PILATES BY ANASTASIA</p>
-          <h1>Записи</h1>
+          <h1>Занятия</h1>
         </div>
         <div className="adminAccount">
           <span>{user.email}</span>
@@ -212,6 +275,70 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
       </section>
 
       {notice && <p className="adminFlash success">{notice}</p>}
+
+      <section className="adminClasses" id="classes">
+        <div className="adminSectionHead">
+          <div>
+            <p className="adminKicker">РАСПИСАНИЕ</p>
+            <h2>Ближайшие занятия</h2>
+          </div>
+          <span>{upcomingSessions.length}</span>
+        </div>
+        <div className="adminClassGrid">
+          {upcomingSessions.map((session) => (
+            <a
+              className={`adminClassCard ${session.status}`}
+              href={`/admin/classes/${session.id}`}
+              key={session.id}
+            >
+              <div>
+                <span>{formatClassDate(session.slot.date)}</span>
+                <strong>{getClassTitle(session.slot.classType)}</strong>
+                <small>{session.slot.time} · Europe/Warsaw</small>
+              </div>
+              <div className="adminClassCounts">
+                <span><b>{session.booked}</b> записано</span>
+                <span><b>{session.cancelled}</b> отменено</span>
+              </div>
+              <span className={`statusBadge ${session.status}`}>
+                {session.status === "cancelled" ? "Занятие отменено" : "Открыть →"}
+              </span>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      {recentPastSessions.length > 0 && (
+        <section className="adminClasses pastClasses">
+          <div className="adminSectionHead">
+            <div>
+              <p className="adminKicker">ПОСЕЩАЕМОСТЬ</p>
+              <h2>Прошедшие занятия</h2>
+            </div>
+          </div>
+          <div className="adminClassGrid">
+            {recentPastSessions.map((session) => (
+              <a
+                className="adminClassCard"
+                href={`/admin/classes/${session.id}`}
+                key={session.id}
+              >
+                <div>
+                  <span>{formatClassDate(session.slot.date)}</span>
+                  <strong>{getClassTitle(session.slot.classType)}</strong>
+                  <small>{session.slot.time}</small>
+                </div>
+                <div className="adminClassCounts">
+                  <span><b>{session.attended}</b> пришло</span>
+                  <span><b>{session.noShow}</b> не пришло</span>
+                  <span><b>{session.unmarked}</b> не отмечено</span>
+                </div>
+                <span className="statusBadge past">Посещаемость →</span>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
 
       {(!gmailReady || !meetReady) && (
         <section className="adminNotice" id="gmail-setup">

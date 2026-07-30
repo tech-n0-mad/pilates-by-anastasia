@@ -4,6 +4,7 @@ export type NotificationTemplate =
   | "booking_confirmation"
   | "booking_reminder"
   | "booking_cancellation"
+  | "class_cancellation"
   | "admin_booking"
   | "admin_cancellation";
 
@@ -18,6 +19,7 @@ export type BookingNotification = {
   timezone: "Europe/Warsaw";
   meetUrl?: string;
   cancelUrl?: string;
+  cancellationNote?: string;
 };
 
 export type EmailMessage = {
@@ -37,6 +39,10 @@ export interface NotificationProvider {
     notification: BookingNotification,
   ): Promise<void>;
   sendCancellation(
+    recipient: string,
+    notification: BookingNotification,
+  ): Promise<void>;
+  sendClassCancellation(
     recipient: string,
     notification: BookingNotification,
   ): Promise<void>;

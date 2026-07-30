@@ -106,6 +106,10 @@ export class GmailNotificationProvider implements NotificationProvider {
     return this.send({ ...renderEmail("booking_cancellation", data), to: recipient });
   }
 
+  sendClassCancellation(recipient: string, data: BookingNotification) {
+    return this.send({ ...renderEmail("class_cancellation", data), to: recipient });
+  }
+
   sendAdminBooking(recipient: string, data: BookingNotification) {
     return this.send({ ...renderEmail("admin_booking", data), to: recipient });
   }

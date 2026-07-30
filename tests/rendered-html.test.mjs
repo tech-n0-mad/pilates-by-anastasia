@@ -34,6 +34,7 @@ test("notification providers share the same contract", async () => {
     "sendBookingConfirmation",
     "sendReminder",
     "sendCancellation",
+    "sendClassCancellation",
     "sendAdminBooking",
     "sendAdminCancellation",
   ]) {
@@ -45,6 +46,32 @@ test("notification providers share the same contract", async () => {
   assert.match(outbox, /enqueueUpcomingReminders/);
   assert.match(outbox, /reminder-\$\{booking\.id\}/);
   assert.match(outbox, /admin_cancellation/);
+});
+
+test("class sessions support cancellation and attendance", async () => {
+  const [schema, sessions, detailPage, cancelRoute, attendanceRoute, scheduleApi, booking] =
+    await Promise.all([
+      source("db/schema.ts"),
+      source("lib/class-sessions.ts"),
+      source("app/admin/classes/[sessionId]/page.tsx"),
+      source("app/api/admin/classes/cancel/route.ts"),
+      source("app/api/admin/classes/attendance/route.ts"),
+      source("app/api/schedule/route.ts"),
+      source("app/BookingSection.tsx"),
+    ]);
+  assert.match(schema, /classSessions/);
+  assert.match(schema, /attendanceStatus/);
+  assert.match(sessions, /cancelClassSession/);
+  assert.match(sessions, /class_cancellation/);
+  assert.match(sessions, /markAllAttended/);
+  assert.match(detailPage, /Отметить всех пришедшими/);
+  assert.match(detailPage, /Причина или пояснение/);
+  assert.match(booking, /Занятие отменено/);
+  assert.match(scheduleApi, /getSessionOverrides/);
+  for (const route of [cancelRoute, attendanceRoute]) {
+    assert.match(route, /getAuthorizedAdmin/);
+    assert.match(route, /export async function POST/);
+  }
 });
 
 test("cancellation is signed and only mutates through POST", async () => {

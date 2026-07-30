@@ -1,6 +1,7 @@
 import type { RuntimeEnv } from "@/lib/runtime-env";
 import { requireDb } from "@/lib/runtime-env";
 import { createCancellationToken, createNonce, sha256 } from "@/lib/security";
+import { ensureScheduledSession } from "@/lib/class-sessions";
 import { getClassTitle, getValidSlot, type ClassType, type ScheduleSlot } from "@/lib/schedule";
 import type { BookingNotification, NotificationTemplate } from "@/lib/notifications";
 
@@ -57,6 +58,7 @@ export async function createBooking(
 
   const slot = getValidSlot(input.classDate, input.classType);
   if (!slot) throw new Error("Это занятие недоступно для записи");
+  const sessionId = await ensureScheduledSession(env, slot);
 
   const email = input.email ? normalizeEmail(input.email) : undefined;
   if (input.source === "email" && (!email || !validEmail(email))) {
@@ -99,24 +101,31 @@ export async function createBooking(
     db
       .prepare(
         `INSERT INTO bookings (
-          id, identity_key, source, attendee_name, attendee_email,
+          id, session_id, identity_key, source, attendee_name, attendee_email,
           telegram_user_id, telegram_chat_id, class_date, class_type,
-          class_time, timezone, status, cancellation_nonce_hash,
+          class_time, timezone, status, cancellation_kind,
+          attendance_status, attendance_marked_at, cancellation_nonce_hash,
           created_at, updated_at, cancelled_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Europe/Warsaw', 'booked', ?, ?, ?, NULL)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Europe/Warsaw', 'booked', NULL,
+          'unmarked', NULL, ?, ?, ?, NULL)
         ON CONFLICT(id) DO UPDATE SET
+          session_id = excluded.session_id,
           source = excluded.source,
           attendee_name = excluded.attendee_name,
           attendee_email = excluded.attendee_email,
           telegram_user_id = excluded.telegram_user_id,
           telegram_chat_id = excluded.telegram_chat_id,
           status = 'booked',
+          cancellation_kind = NULL,
+          attendance_status = 'unmarked',
+          attendance_marked_at = NULL,
           cancellation_nonce_hash = excluded.cancellation_nonce_hash,
           updated_at = excluded.updated_at,
           cancelled_at = NULL`,
       )
       .bind(
         id,
+        sessionId,
         identityKey,
         input.source,
         name,
@@ -239,7 +248,9 @@ export async function cancelBooking(
     db
       .prepare(
         `UPDATE bookings SET status = 'cancelled', cancelled_at = ?,
-          updated_at = ?, cancellation_nonce_hash = ? WHERE id = ?`,
+          cancellation_kind = 'participant', attendance_status = 'unmarked',
+          attendance_marked_at = NULL, updated_at = ?, cancellation_nonce_hash = ?
+          WHERE id = ?`,
       )
       .bind(now, now, await sha256(`used:${nonce}`), bookingId),
   ];
@@ -316,7 +327,9 @@ export async function cancelTelegramBooking(
   const statements: D1PreparedStatement[] = [
     db.prepare(
       `UPDATE bookings SET status = 'cancelled', cancelled_at = ?,
-       updated_at = ?, cancellation_nonce_hash = ? WHERE id = ?`,
+       cancellation_kind = 'participant', attendance_status = 'unmarked',
+       attendance_marked_at = NULL, updated_at = ?, cancellation_nonce_hash = ?
+       WHERE id = ?`,
     )
       .bind(now, now, await sha256(`telegram-used:${bookingId}:${now}`), bookingId),
   ];
@@ -382,7 +395,9 @@ export async function cancelBookingByAdmin(
     db
       .prepare(
         `UPDATE bookings SET status = 'cancelled', cancelled_at = ?,
-         updated_at = ?, cancellation_nonce_hash = ? WHERE id = ?`,
+         cancellation_kind = 'admin', attendance_status = 'unmarked',
+         attendance_marked_at = NULL, updated_at = ?, cancellation_nonce_hash = ?
+         WHERE id = ?`,
       )
       .bind(
         now,

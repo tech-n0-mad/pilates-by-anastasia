@@ -2,6 +2,7 @@ import { cancelTelegramBooking, createBooking } from "@/lib/bookings";
 import { sendTelegramMessage } from "@/lib/outbox";
 import { getRuntimeEnv } from "@/lib/runtime-env";
 import { buildUpcomingSlots, formatClassDate, type ClassType } from "@/lib/schedule";
+import { getSessionOverrides } from "@/lib/class-sessions";
 
 export const dynamic = "force-dynamic";
 
@@ -27,9 +28,15 @@ async function answerCallback(token: string, callbackId: string, text: string): 
   });
 }
 
-function scheduleKeyboard() {
+async function scheduleKeyboard(env: ReturnType<typeof getRuntimeEnv>) {
+  const cancelled = new Set(
+    (await getSessionOverrides(env))
+      .filter((session) => session.status === "cancelled")
+      .map((session) => session.id),
+  );
   return {
     inline_keyboard: buildUpcomingSlots()
+      .filter((slot) => !cancelled.has(`${slot.date}_${slot.classType}`))
       .slice(0, 8)
       .map((slot) => [
         {
@@ -55,11 +62,15 @@ export async function POST(request: Request): Promise<Response> {
   const update = (await request.json()) as TelegramUpdate;
   const message = update.message;
   if (message?.text?.startsWith("/start")) {
+    const keyboard = await scheduleKeyboard(env);
+    const hasAvailableClasses = keyboard.inline_keyboard.length > 0;
     await sendTelegramMessage(
       env,
       String(message.chat.id),
-      "Выберите ближайшее онлайн-занятие. Время указано по Кракову.",
-      scheduleKeyboard(),
+      hasAvailableClasses
+        ? "Выберите ближайшее онлайн-занятие. Время указано по Кракову."
+        : "Сейчас нет доступных занятий для записи. Пожалуйста, проверьте расписание позже.",
+      hasAvailableClasses ? keyboard : undefined,
     );
     return Response.json({ ok: true });
   }

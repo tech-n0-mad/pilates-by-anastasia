@@ -41,6 +41,9 @@ async function sendEmail(
   if (row.template === "booking_cancellation") {
     return provider.sendCancellation(row.recipient, payload);
   }
+  if (row.template === "class_cancellation") {
+    return provider.sendClassCancellation(row.recipient, payload);
+  }
   if (row.template === "admin_cancellation") {
     return provider.sendAdminCancellation(row.recipient, payload);
   }
@@ -51,6 +54,12 @@ function telegramText(template: NotificationTemplate, payload: BookingNotificati
   if (template === "booking_confirmation") return telegramConfirmationText(payload);
   if (template === "booking_cancellation") {
     return `Запись отменена.\n\n${getClassTitle(payload.classType)} · ${formatClassDate(payload.classDate)} · ${payload.classTime}`;
+  }
+  if (template === "class_cancellation") {
+    const note = payload.cancellationNote
+      ? `\n\nКомментарий: ${payload.cancellationNote}`
+      : "";
+    return `Занятие отменено.\n\n${getClassTitle(payload.classType)} · ${formatClassDate(payload.classDate)} · ${payload.classTime}${note}\n\nБудем рады видеть вас в другой раз.`;
   }
   if (template === "booking_reminder") {
     return `Напоминание о занятии 🌿\n\n${getClassTitle(payload.classType)}\n${formatClassDate(payload.classDate)} · ${payload.classTime}\n${payload.meetUrl ?? "Ссылку Google Meet администратор отправит отдельно."}`;

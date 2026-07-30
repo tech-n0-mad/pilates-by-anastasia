@@ -10,6 +10,10 @@ export type ScheduleSlot = {
   title: string;
 };
 
+export function getSessionId(classDate: string, classType: ClassType): string {
+  return `${classDate}_${classType}`;
+}
+
 const SLOT_CONFIG: Record<ClassType, Omit<ScheduleSlot, "date"> & { weekday: number }> = {
   beginner: {
     weekday: 2,

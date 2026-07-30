@@ -94,6 +94,26 @@ export function renderEmail(
     };
   }
 
+  if (template === "class_cancellation") {
+    const noteText = notification.cancellationNote
+      ? `\n\nКомментарий: ${notification.cancellationNote}`
+      : "";
+    const noteHtml = notification.cancellationNote
+      ? `<p><strong>Комментарий:</strong> ${escapeHtml(notification.cancellationNote)}</p>`
+      : "";
+    return {
+      to: notification.email ?? "",
+      subject: `Занятие отменено — ${title}`,
+      text: `Здравствуйте, ${notification.name}!\n\nК сожалению, занятие ${title}, ${when}, отменено.${noteText}`,
+      html: layout(
+        "Занятие отменено",
+        `<p>Здравствуйте, ${escapeHtml(notification.name)}!</p>
+<p>К сожалению, занятие <strong>${escapeHtml(title)}</strong>, ${escapeHtml(when)}, отменено.</p>${noteHtml}
+<p>Будем рады видеть вас на другом занятии.</p>`,
+      ),
+    };
+  }
+
   if (template === "admin_cancellation") {
     return {
       to: notification.email ?? "",

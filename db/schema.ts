@@ -1,9 +1,31 @@
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
+export const classSessions = sqliteTable(
+  "class_sessions",
+  {
+    id: text("id").primaryKey(),
+    classDate: text("class_date").notNull(),
+    classType: text("class_type", { enum: ["beginner", "experienced"] }).notNull(),
+    classTime: text("class_time").notNull(),
+    timezone: text("timezone").notNull().default("Europe/Warsaw"),
+    status: text("status", { enum: ["scheduled", "cancelled"] }).notNull().default("scheduled"),
+    cancellationNote: text("cancellation_note"),
+    cancelledAt: integer("cancelled_at"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("class_sessions_date_type_unique").on(table.classDate, table.classType),
+    index("class_sessions_date_idx").on(table.classDate),
+    index("class_sessions_status_idx").on(table.status),
+  ],
+);
+
 export const bookings = sqliteTable(
   "bookings",
   {
     id: text("id").primaryKey(),
+    sessionId: text("session_id").references(() => classSessions.id),
     identityKey: text("identity_key").notNull(),
     source: text("source", { enum: ["email", "telegram"] }).notNull(),
     attendeeName: text("attendee_name").notNull(),
@@ -15,6 +37,13 @@ export const bookings = sqliteTable(
     classTime: text("class_time").notNull(),
     timezone: text("timezone").notNull().default("Europe/Warsaw"),
     status: text("status", { enum: ["booked", "cancelled"] }).notNull().default("booked"),
+    cancellationKind: text("cancellation_kind", {
+      enum: ["participant", "admin", "class"],
+    }),
+    attendanceStatus: text("attendance_status", {
+      enum: ["unmarked", "attended", "no_show"],
+    }).notNull().default("unmarked"),
+    attendanceMarkedAt: integer("attendance_marked_at"),
     cancellationNonceHash: text("cancellation_nonce_hash").notNull(),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
@@ -27,7 +56,9 @@ export const bookings = sqliteTable(
       table.classType,
     ),
     index("bookings_class_date_idx").on(table.classDate),
+    index("bookings_session_idx").on(table.sessionId),
     index("bookings_status_idx").on(table.status),
+    index("bookings_attendance_idx").on(table.attendanceStatus),
   ],
 );
 
@@ -43,6 +74,7 @@ export const notificationOutbox = sqliteTable(
         "booking_confirmation",
         "booking_reminder",
         "booking_cancellation",
+        "class_cancellation",
         "admin_booking",
         "admin_cancellation",
       ],
