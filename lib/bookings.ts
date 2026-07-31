@@ -104,6 +104,7 @@ export async function createBooking(
     timezone: "Europe/Warsaw",
     meetUrl: meetingUrl(env, slot.classType, session.meetUrl),
     cancelUrl: `${input.origin}/booking/cancel?token=${encodeURIComponent(cancelToken)}`,
+    calendarUrl: `${input.origin}/api/bookings/calendar?token=${encodeURIComponent(cancelToken)}`,
   };
 
   const statements = [

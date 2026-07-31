@@ -26,6 +26,36 @@ function meetHtml(notification: BookingNotification): string {
     : "<p>Ссылка Google Meet будет отправлена администратором отдельно.</p>";
 }
 
+function googleCalendarUrl(notification: BookingNotification): string {
+  const [year, month, day] = notification.classDate.split("-");
+  const [hour, minute] = notification.classTime.split(":").map(Number);
+  const start = `${year}${month}${day}T${String(hour).padStart(2, "0")}${String(minute).padStart(2, "0")}00`;
+  const endMinutes = hour * 60 + minute + 60;
+  const end = `${year}${month}${day}T${String(Math.floor(endMinutes / 60)).padStart(2, "0")}${String(endMinutes % 60).padStart(2, "0")}00`;
+  const query = new URLSearchParams({
+    action: "TEMPLATE",
+    text: `Pilates by Anastasia — ${getClassTitle(notification.classType)}`,
+    dates: `${start}/${end}`,
+    ctz: notification.timezone,
+    details: notification.meetUrl
+      ? `Google Meet: ${notification.meetUrl}\n\nПодключитесь за 5 минут до начала.`
+      : "Подключитесь за 5 минут до начала.",
+  });
+  return `https://calendar.google.com/calendar/render?${query.toString()}`;
+}
+
+function calendarHtml(notification: BookingNotification): string {
+  const google = googleCalendarUrl(notification);
+  const ics = notification.calendarUrl
+    ? `<a href="${escapeHtml(notification.calendarUrl)}" style="color:#344b3f;font-size:13px">Скачать приглашение .ics</a>`
+    : "";
+  return `<p style="margin:26px 0 0"><a href="${escapeHtml(google)}" style="display:inline-block;padding:12px 16px;background:#344b3f;color:#fff;text-decoration:none;font-weight:700">Добавить в Google Calendar</a></p>${ics ? `<p style="margin:12px 0 0">${ics}</p>` : ""}`;
+}
+
+function calendarText(notification: BookingNotification): string {
+  return `\n\nДобавить в Google Calendar: ${googleCalendarUrl(notification)}${notification.calendarUrl ? `\nСкачать приглашение .ics: ${notification.calendarUrl}` : ""}`;
+}
+
 function layout(title: string, body: string): string {
   return `<!doctype html>
 <html lang="ru"><body style="margin:0;background:#f5f0e8;color:#27352f;font-family:Arial,sans-serif">
@@ -56,13 +86,13 @@ export function renderEmail(
     return {
       to: notification.email ?? "",
       subject: `Запись подтверждена — ${title}`,
-      text: `Здравствуйте, ${notification.name}!\n\nВаша запись подтверждена.\n${title}\n${when}\n${meetText(notification)}\n\nПодготовьте коврик и подключитесь за 5 минут до начала.${cancelText}`,
+      text: `Здравствуйте, ${notification.name}!\n\nВаша запись подтверждена.\n${title}\n${when}\n${meetText(notification)}\n\nПодготовьте коврик и подключитесь за 5 минут до начала.${calendarText(notification)}${cancelText}`,
       html: layout(
         "Запись подтверждена",
         `<p>Здравствуйте, ${escapeHtml(notification.name)}!</p>
 <p>Вы записаны на <strong>${escapeHtml(title)}</strong>.</p>
 <p>${escapeHtml(when)}</p>${meetHtml(notification)}
-<p>Подготовьте коврик и подключитесь за 5 минут до начала.</p>${cancelHtml}`,
+<p>Подготовьте коврик и подключитесь за 5 минут до начала.</p>${calendarHtml(notification)}${cancelHtml}`,
       ),
     };
   }

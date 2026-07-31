@@ -53,9 +53,9 @@ export default function Home() {
           <span>Pilates by Anastasia</span>
         </a>
         <nav aria-label="Основная навигация">
+          <a href="#about">Обо мне</a>
           <a href="#method">Подход</a>
           <a href="#classes">Занятия</a>
-          <a href="#about">Обо мне</a>
         </nav>
         <a className="navCta" href="#booking">Записаться</a>
       </header>
@@ -89,28 +89,6 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="intro section" id="method">
-        <div>
-          <p className="eyebrow">НЕ ПРО «ИДЕАЛЬНО»</p>
-          <h2>Практика, которая<br />подстраивается под вас</h2>
-        </div>
-        <p className="largeText">
-          Пилатес помогает лучше чувствовать тело, двигаться свободнее и находить
-          опору — без спешки и сравнения с другими.
-        </p>
-      </section>
-
-      <section className="benefits section">
-        {benefits.map((item) => (
-          <article className="benefit" key={item.number}>
-            <span className="benefitNumber">{item.number}</span>
-            <div className="lineIcon" aria-hidden="true"><i /></div>
-            <h3>{item.title}</h3>
-            <p>{item.text}</p>
-          </article>
-        ))}
-      </section>
-
       <section className="about section" id="about">
         <div className="portrait">
           <div className="portraitShape">
@@ -136,6 +114,28 @@ export default function Home() {
             <p><b>Movement Principles</b><span>принципы движения и адаптация упражнений</span></p>
           </div>
         </div>
+      </section>
+
+      <section className="intro section" id="method">
+        <div>
+          <p className="eyebrow">НЕ ПРО «ИДЕАЛЬНО»</p>
+          <h2>Практика, которая<br />подстраивается под вас</h2>
+        </div>
+        <p className="largeText">
+          Пилатес помогает лучше чувствовать тело, двигаться свободнее и находить
+          опору — без спешки и сравнения с другими.
+        </p>
+      </section>
+
+      <section className="benefits section">
+        {benefits.map((item) => (
+          <article className="benefit" key={item.number}>
+            <span className="benefitNumber">{item.number}</span>
+            <div className="lineIcon" aria-hidden="true"><i /></div>
+            <h3>{item.title}</h3>
+            <p>{item.text}</p>
+          </article>
+        ))}
       </section>
 
       <section className="classes section" id="classes">

@@ -19,6 +19,7 @@ export type BookingNotification = {
   timezone: "Europe/Warsaw";
   meetUrl?: string;
   cancelUrl?: string;
+  calendarUrl?: string;
   cancellationNote?: string;
 };
 

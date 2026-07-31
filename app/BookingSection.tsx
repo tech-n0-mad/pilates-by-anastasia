@@ -138,7 +138,6 @@ export default function BookingSection() {
           Запишитесь через Telegram или оставьте email. Подтверждение и ссылка
           Google Meet придут автоматически.
         </p>
-        <span className="timezone">Часовой пояс: Europe/Warsaw</span>
         <a className="button telegramButton" href="/api/telegram/start">
           Записаться в Telegram <span>↗</span>
         </a>
@@ -208,7 +207,7 @@ export default function BookingSection() {
           <p>
             Вы выбрали:{" "}
             <strong>
-              {selected.day}, {selectedDateFormatter.format(asDate(selected.date))} · {selected.time}
+              {selected.day}, {selectedDateFormatter.format(asDate(selected.date))} · {selected.time} (Europe/Warsaw)
             </strong>
           </p>
           <label>

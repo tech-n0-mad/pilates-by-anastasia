@@ -21,6 +21,8 @@ test("landing page exposes Telegram and email booking paths", async () => {
   assert.match(content, /Europe\/Warsaw/);
   assert.match(content, /обработку имени и email/);
   assert.doesNotMatch(content, /Zoom|демо-форма|hello@example\.com/i);
+  assert.doesNotMatch(booking, /Часовой пояс: Europe\/Warsaw/);
+  assert.match(page, /href="#about"[\s\S]*href="#method"[\s\S]*href="#classes"/);
 });
 
 test("notification providers share the same contract", async () => {
@@ -88,6 +90,22 @@ test("cancellation is signed and only mutates through POST", async () => {
   assert.match(route, /verifyCancellationToken/);
 });
 
+test("booking confirmation offers secure personal calendar options", async () => {
+  const [templates, booking, calendarRoute] = await Promise.all([
+    source("lib/notifications/templates.ts"),
+    source("lib/bookings.ts"),
+    source("app/api/bookings/calendar/route.ts"),
+  ]);
+  assert.match(templates, /Добавить в Google Calendar/);
+  assert.match(templates, /Скачать приглашение \.ics/);
+  assert.match(templates, /calendar\.google\.com\/calendar\/render/);
+  assert.match(booking, /calendarUrl/);
+  assert.match(calendarRoute, /verifyCancellationToken/);
+  assert.match(calendarRoute, /b\.status = 'booked'/);
+  assert.match(calendarRoute, /text\/calendar/);
+  assert.match(calendarRoute, /Europe\/Warsaw/);
+});
+
 test("admin workspace separates schedule, integrations, and delivery", async () => {
   const [page, settings, delivery, toast, cancelRoute, retryRoute, retryOneRoute, telegramRoute, telegram] = await Promise.all([
     source("app/admin/page.tsx"),
@@ -107,6 +125,10 @@ test("admin workspace separates schedule, integrations, and delivery", async () 
   assert.match(settings, /Telegram-бот/);
   assert.match(settings, /Gmail и доставка/);
   assert.match(delivery, /Журнал доставки/);
+  assert.match(delivery, /booking_reminder/);
+  assert.match(delivery, /class_cancellation/);
+  assert.match(delivery, /params\.view === "all"/);
+  assert.match(delivery, /Все уведомления/);
   assert.match(delivery, /last_error/);
   assert.match(delivery, /retry-one/);
   assert.match(toast, /history\.replaceState/);
