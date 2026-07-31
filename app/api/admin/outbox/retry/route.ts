@@ -16,5 +16,5 @@ export async function POST(request: Request): Promise<Response> {
     .bind(Date.now(), Date.now())
     .run();
   await processOutbox(env, 25);
-  return Response.redirect(new URL("/admin", request.url), 303);
+  return Response.redirect(new URL("/admin/delivery?action=retried", request.url), 303);
 }

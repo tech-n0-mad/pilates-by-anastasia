@@ -11,15 +11,11 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     await registerTelegramWebhook(getRuntimeEnv());
-  } catch (error) {
-    const redirectUrl = new URL("/admin", request.url);
-    redirectUrl.searchParams.set("telegram", "error");
-    redirectUrl.searchParams.set(
-      "telegram_message",
-      error instanceof Error ? error.message.slice(0, 180) : "Неизвестная ошибка",
-    );
+  } catch {
+    const redirectUrl = new URL("/admin/settings", request.url);
+    redirectUrl.searchParams.set("action", "telegram_error");
     return Response.redirect(redirectUrl, 303);
   }
 
-  return Response.redirect(new URL("/admin#telegram-setup", request.url), 303);
+  return Response.redirect(new URL("/admin/settings?action=telegram_connected#telegram", request.url), 303);
 }

@@ -291,6 +291,11 @@ h2 { font-size: clamp(43px, 5vw, 74px); }
 
 .adminShell { min-height: 100vh; padding: 55px 6vw 90px; background: var(--cream); }
 .adminHeader { display: flex; justify-content: space-between; align-items: end; gap: 30px; }
+.adminHeaderWithNavigation { align-items: start; }
+.adminNavigation { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 22px; }
+.adminNavigation a { position: relative; padding-bottom: 5px; color: #59645e; font-size: 12px; }
+.adminNavigation a.active { border-bottom: 2px solid var(--forest); color: var(--ink); }
+.adminNavigation b { display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin-left: 5px; border-radius: 50%; background: #9a5145; color: white; font-size: 9px; }
 .adminAccount { display: flex; flex-direction: column; align-items: end; gap: 6px; font-size: 12px; }
 .adminAccount a { border-bottom: 1px solid currentColor; }
 .adminStats { display: flex; flex-wrap: wrap; gap: 12px; margin: 45px 0 25px; }
@@ -366,12 +371,19 @@ h2 { font-size: clamp(43px, 5vw, 74px); }
 .integrationError { color: #82483e; }
 .adminBookings { margin-top: 45px; }
 .adminClasses { margin-top: 45px; }
+.adminSectionNote { margin: 8px 0 0; color: #65716b; font-size: 13px; }
+.adminMonthGroup + .adminMonthGroup { margin-top: 38px; }
+.adminMonthGroup h3 { margin: 0 0 14px; font-family: Georgia, serif; font-size: 27px; font-weight: 400; }
 .pastClasses { margin-top: 55px; }
 .adminClassGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+.adminSummary { margin-top: 65px; border-top: 1px solid var(--line); }
+.adminSummary summary { padding: 18px 0; cursor: pointer; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.adminSummary > div { display: flex; flex-wrap: wrap; gap: 12px 32px; padding: 0 0 18px; color: #65716b; font-size: 13px; }
+.adminSummary b { margin-left: 6px; color: var(--ink); font-family: Georgia, serif; font-size: 22px; font-weight: 400; }
 .adminClassCard {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -527,6 +539,10 @@ h2 { font-size: clamp(43px, 5vw, 74px); }
 .statusBadge.cancelled { background: #eee4e1; color: #7b554c; }
 .statusBadge.past { background: #eceae3; color: #6d716c; }
 .deliveryList { display: grid; gap: 7px; min-width: 165px; }
+.deliveryFilters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 0 0 16px; }
+.deliveryFilters label { display: grid; gap: 6px; color: #65716b; font-size: 11px; }
+.deliveryFilters select { min-height: 38px; padding: 8px 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: inherit; }
+.deliveryError { max-width: 280px; color: #82483e !important; overflow-wrap: anywhere; }
 .deliveryState { padding-left: 9px; border-left: 3px solid #91a696; }
 .deliveryState.failed { border-color: #b96b5d; }
 .deliveryState.pending { border-color: #d4a875; }

@@ -16,7 +16,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const redirectUrl = new URL(
-    sessionId ? `/admin/classes/${sessionId}` : "/admin#calendar-setup",
+    sessionId ? `/admin/classes/${sessionId}` : "/admin/settings#calendar",
     request.url,
   );
   try {

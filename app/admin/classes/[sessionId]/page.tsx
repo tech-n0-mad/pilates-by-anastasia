@@ -1,6 +1,9 @@
 import { env } from "cloudflare:workers";
 import Link from "next/link";
 import { chatGPTSignOutPath, requireChatGPTUser } from "@/app/chatgpt-auth";
+import { AdminNavigation } from "@/app/admin/AdminNavigation";
+import { AdminToast } from "@/app/admin/AdminToast";
+import { actionMessage, actionTone } from "@/lib/admin-feedback";
 import {
   hasSessionEnded,
   parseSessionId,
@@ -28,33 +31,6 @@ type BookingRow = {
   cancellation_kind: "participant" | "admin" | "class" | null;
   attendance_status: AttendanceStatus;
 };
-
-function actionMessage(action?: string): string | null {
-  if (action === "class_cancelled") {
-    return "Занятие отменено, участники получили уведомления.";
-  }
-  if (action === "class_already_cancelled") return "Занятие уже было отменено.";
-  if (action === "attendance_updated") return "Посещаемость сохранена.";
-  if (action === "attendance_too_early") {
-    return "Посещаемость можно отметить после завершения занятия.";
-  }
-  if (action === "reminder_queued") return "Напоминание отправлено.";
-  if (action === "cancelled") return "Запись участника отменена.";
-  if (action === "retried") return "Повторная отправка выполнена.";
-  if (action === "calendar_synced") return "Занятие синхронизировано с Google Calendar.";
-  if (action === "calendar_pending") {
-    return "Событие создано. Google Meet ещё готовится — повторите синхронизацию чуть позже.";
-  }
-  if (action === "calendar_error") return "Синхронизация не удалась. Причина указана ниже.";
-  if (action === "calendar_not_configured") return "Google Calendar ещё не настроен полностью.";
-  return null;
-}
-
-function actionTone(action?: string): "success" | "error" {
-  return action === "calendar_error" || action === "calendar_not_configured"
-    ? "error"
-    : "success";
-}
 
 function attendanceLabel(value: AttendanceStatus): string {
   if (value === "attended") return "Пришёл";
@@ -97,7 +73,7 @@ async function ClassSessionContent({
     );
   }
   const classTime = parsed.classType === "beginner" ? "19:00" : "09:00";
-  const [session, bookingsResult] = await Promise.all([
+  const [session, bookingsResult, failedResult] = await Promise.all([
     runtimeEnv.DB.prepare(
       `SELECT status, cancellation_note, calendar_sync_status,
        calendar_last_error, meet_url, calendar_synced_at
@@ -121,6 +97,9 @@ async function ClassSessionContent({
     )
       .bind(sessionId, parsed.classDate, parsed.classType)
       .all<BookingRow>(),
+    runtimeEnv.DB.prepare(
+      `SELECT COUNT(*) AS count FROM notification_outbox WHERE status = 'failed'`,
+    ).first<{ count: number }>(),
   ]);
 
   const bookings = bookingsResult.results;
@@ -140,10 +119,11 @@ async function ClassSessionContent({
   const notice = actionMessage(action);
   const calendarStatus = session?.calendar_sync_status ?? "pending";
   const calendarConfigured = isCalendarConfigured(runtimeEnv);
+  const failedDeliveries = Number(failedResult?.count ?? 0);
 
   return (
     <main className="adminShell">
-      <header className="adminHeader classSessionHeader">
+      <header className="adminHeader classSessionHeader adminHeaderWithNavigation">
         <div>
           <Link className="adminBackLink" href="/admin">← Все занятия</Link>
           <p className="eyebrow">УПРАВЛЕНИЕ ЗАНЯТИЕМ</p>
@@ -151,6 +131,7 @@ async function ClassSessionContent({
           <p className="classSessionDate">
             {formatClassDate(parsed.classDate)} · {classTime} · Europe/Warsaw
           </p>
+          <AdminNavigation active="schedule" failedDeliveries={failedDeliveries} />
         </div>
         <div className="adminAccount">
           <span>{user.email}</span>
@@ -158,11 +139,7 @@ async function ClassSessionContent({
         </div>
       </header>
 
-      {notice && (
-        <p className={`adminToast ${actionTone(action)}`} role="status" aria-live="polite">
-          {notice}
-        </p>
-      )}
+      <AdminToast message={notice} tone={actionTone(action)} />
 
       <section className="adminStats" aria-label="Сводка занятия">
         <article><span>Записано</span><strong>{active.length}</strong></article>

@@ -88,20 +88,30 @@ test("cancellation is signed and only mutates through POST", async () => {
   assert.match(route, /verifyCancellationToken/);
 });
 
-test("admin tools stay protected and expose booking operations", async () => {
-  const [page, cancelRoute, retryRoute, telegramRoute, telegram] = await Promise.all([
+test("admin workspace separates schedule, integrations, and delivery", async () => {
+  const [page, settings, delivery, toast, cancelRoute, retryRoute, retryOneRoute, telegramRoute, telegram] = await Promise.all([
     source("app/admin/page.tsx"),
+    source("app/admin/settings/page.tsx"),
+    source("app/admin/delivery/page.tsx"),
+    source("app/admin/AdminToast.tsx"),
     source("app/api/admin/bookings/cancel/route.ts"),
     source("app/api/admin/bookings/retry/route.ts"),
+    source("app/api/admin/outbox/retry-one/route.ts"),
     source("app/api/admin/telegram/webhook/route.ts"),
     source("lib/telegram.ts"),
   ]);
-  assert.match(page, /Предстоящие/);
-  assert.match(page, /Ошибки доставки/);
-  assert.match(page, /Переподключить/);
-  assert.match(page, /Повторить отправку/);
-  assert.match(page, /Подтвердить отмену/);
-  for (const route of [cancelRoute, retryRoute, telegramRoute]) {
+  assert.match(page, /Расписание/);
+  assert.match(page, /adminMonthGroup/);
+  assert.match(page, /Статистика записей/);
+  assert.match(settings, /Google Calendar/);
+  assert.match(settings, /Telegram-бот/);
+  assert.match(settings, /Gmail и доставка/);
+  assert.match(delivery, /Журнал доставки/);
+  assert.match(delivery, /last_error/);
+  assert.match(delivery, /retry-one/);
+  assert.match(toast, /history\.replaceState/);
+  assert.match(toast, /searchParams\.delete\("action"\)/);
+  for (const route of [cancelRoute, retryRoute, retryOneRoute, telegramRoute]) {
     assert.match(route, /getAuthorizedAdmin/);
     assert.match(route, /export async function POST/);
   }
@@ -111,11 +121,11 @@ test("admin tools stay protected and expose booking operations", async () => {
 });
 
 test("reminders have protected automatic and manual triggers", async () => {
-  const [cronRoute, adminRoute, workflow, adminPage] = await Promise.all([
+  const [cronRoute, adminRoute, workflow, classPage] = await Promise.all([
     source("app/api/cron/reminders/route.ts"),
     source("app/api/admin/bookings/remind/route.ts"),
     source(".github/workflows/send-reminders.yml"),
-    source("app/admin/page.tsx"),
+    source("app/admin/classes/[sessionId]/page.tsx"),
   ]);
   assert.match(cronRoute, /CRON_SECRET/);
   assert.match(cronRoute, /authorization/);
@@ -126,8 +136,7 @@ test("reminders have protected automatic and manual triggers", async () => {
   assert.match(workflow, /cron: "0 9 \* \* 5"/);
   assert.match(workflow, /timezone: "Europe\/Warsaw"/);
   assert.match(workflow, /REMINDER_CRON_SECRET/);
-  assert.match(adminPage, /Отправить сейчас/);
-  assert.match(adminPage, /Напоминание/);
+  assert.match(classPage, /Отправить напоминание/);
 });
 
 test("Google Calendar uses an adapter, unique Meet events, and one-way sync", async () => {
