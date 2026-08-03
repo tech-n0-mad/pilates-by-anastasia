@@ -11,6 +11,14 @@ export const classSessions = sqliteTable(
     status: text("status", { enum: ["scheduled", "cancelled"] }).notNull().default("scheduled"),
     cancellationNote: text("cancellation_note"),
     cancelledAt: integer("cancelled_at"),
+    googleCalendarEventId: text("google_calendar_event_id"),
+    googleCalendarHtmlLink: text("google_calendar_html_link"),
+    meetUrl: text("meet_url"),
+    calendarSyncStatus: text("calendar_sync_status", {
+      enum: ["pending", "synced", "error"],
+    }).notNull().default("pending"),
+    calendarLastError: text("calendar_last_error"),
+    calendarSyncedAt: integer("calendar_synced_at"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -18,6 +26,7 @@ export const classSessions = sqliteTable(
     uniqueIndex("class_sessions_date_type_unique").on(table.classDate, table.classType),
     index("class_sessions_date_idx").on(table.classDate),
     index("class_sessions_status_idx").on(table.status),
+    index("class_sessions_calendar_sync_idx").on(table.calendarSyncStatus),
   ],
 );
 

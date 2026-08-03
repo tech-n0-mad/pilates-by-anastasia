@@ -1,5 +1,5 @@
 import type { RuntimeEnv } from "@/lib/runtime-env";
-import { requireDb } from "@/lib/runtime-env";
+import { isCalendarEnabled, requireDb } from "@/lib/runtime-env";
 import { createCancellationToken, createNonce, sha256 } from "@/lib/security";
 import { ensureScheduledSession } from "@/lib/class-sessions";
 import { getClassTitle, getValidSlot, type ClassType, type ScheduleSlot } from "@/lib/schedule";
@@ -33,8 +33,17 @@ function validEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value) && value.length <= 254;
 }
 
-function meetingUrl(env: RuntimeEnv, classType: ClassType): string | undefined {
-  const value = classType === "beginner" ? env.MEET_TUESDAY_URL : env.MEET_SATURDAY_URL;
+export function meetingUrl(
+  env: RuntimeEnv,
+  classType: ClassType,
+  sessionMeetUrl?: string | null,
+): string | undefined {
+  const value =
+    isCalendarEnabled(env) && sessionMeetUrl
+      ? sessionMeetUrl
+      : classType === "beginner"
+        ? env.MEET_TUESDAY_URL
+        : env.MEET_SATURDAY_URL;
   if (!value) return undefined;
   try {
     const url = new URL(value);
@@ -58,7 +67,7 @@ export async function createBooking(
 
   const slot = getValidSlot(input.classDate, input.classType);
   if (!slot) throw new Error("Это занятие недоступно для записи");
-  const sessionId = await ensureScheduledSession(env, slot);
+  const session = await ensureScheduledSession(env, slot);
 
   const email = input.email ? normalizeEmail(input.email) : undefined;
   if (input.source === "email" && (!email || !validEmail(email))) {
@@ -93,7 +102,7 @@ export async function createBooking(
     classType: slot.classType,
     classTime: slot.time,
     timezone: "Europe/Warsaw",
-    meetUrl: meetingUrl(env, slot.classType),
+    meetUrl: meetingUrl(env, slot.classType, session.meetUrl),
     cancelUrl: `${input.origin}/booking/cancel?token=${encodeURIComponent(cancelToken)}`,
   };
 
@@ -125,7 +134,7 @@ export async function createBooking(
       )
       .bind(
         id,
-        sessionId,
+        session.id,
         identityKey,
         input.source,
         name,

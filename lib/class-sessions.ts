@@ -77,7 +77,7 @@ export function hasSessionEnded(
 export async function ensureScheduledSession(
   env: RuntimeEnv,
   slot: ScheduleSlot,
-): Promise<string> {
+): Promise<{ id: string; meetUrl?: string }> {
   const db = requireDb(env);
   const id = getSessionId(slot.date, slot.classType);
   const now = Date.now();
@@ -91,13 +91,13 @@ export async function ensureScheduledSession(
     .bind(id, slot.date, slot.classType, slot.time, now, now)
     .run();
   const session = await db
-    .prepare("SELECT status FROM class_sessions WHERE id = ?")
+    .prepare("SELECT status, meet_url FROM class_sessions WHERE id = ?")
     .bind(id)
-    .first<{ status: ClassSessionStatus }>();
+    .first<{ status: ClassSessionStatus; meet_url: string | null }>();
   if (session?.status === "cancelled") {
     throw new Error("Это занятие отменено");
   }
-  return id;
+  return { id, meetUrl: session?.meet_url ?? undefined };
 }
 
 export async function getSessionOverrides(
@@ -172,12 +172,14 @@ export async function cancelClassSession(
       .prepare(
         `INSERT INTO class_sessions (
           id, class_date, class_type, class_time, timezone, status,
-          cancellation_note, cancelled_at, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, 'Europe/Warsaw', 'cancelled', ?, ?, ?, ?)
+          cancellation_note, cancelled_at, calendar_sync_status, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, 'Europe/Warsaw', 'cancelled', ?, ?, 'pending', ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           status = 'cancelled',
           cancellation_note = excluded.cancellation_note,
           cancelled_at = excluded.cancelled_at,
+          calendar_sync_status = 'pending',
+          calendar_last_error = NULL,
           updated_at = excluded.updated_at`,
       )
       .bind(

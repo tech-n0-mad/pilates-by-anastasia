@@ -28,7 +28,7 @@ npm run build
 - `npm run dev` — локальный сайт
 - `npm test` — сборка и проверка ключевого пользовательского пути
 - `npm run db:generate` — миграции D1
-- `npm run gmail:connect` — однократное получение Gmail refresh token
+- `npm run google:connect` — получение общего Gmail/Calendar refresh token
 - `npm run telegram:webhook` — регистрация webhook Telegram-бота
 
 ## Уведомления
@@ -41,6 +41,30 @@ npm run build
 transactional outbox и повторяются фоновым обработчиком или вручную из админки.
 При отмене всего занятия участники получают отдельное уведомление через тот же
 канал, которым они записывались.
+
+## Google Calendar
+
+Календарная интеграция односторонняя: D1 и админка остаются источником истины,
+а Google Calendar получает отдельное 60-минутное событие и уникальную Meet-ссылку
+для каждого занятия. Участники не добавляются гостями Google; приглашения и
+напоминания по-прежнему отправляет приложение.
+
+Безопасный порядок первого запуска:
+
+1. Включить Google Calendar API в том же Google Cloud-проекте.
+2. Создать в проектном Gmail отдельный календарь `Pilates by Anastasia` и
+   скопировать его Calendar ID.
+3. Выполнить `npm run google:connect`. Скрипт запросит только `gmail.send` и
+   `calendar.events.owned`; новый refresh token заменяет прежний.
+4. Добавить `GOOGLE_CALENDAR_ID`, оставить `CALENDAR_ENABLED=false` и выполнить
+   ручную синхронизацию из админки.
+5. Проверить события и уникальные Meet-ссылки, затем установить
+   `CALENDAR_ENABLED=true`.
+
+При выключенном Calendar или отсутствии ссылки конкретного занятия приложение
+использует прежние `MEET_TUESDAY_URL` и `MEET_SATURDAY_URL`. Ежедневная
+синхронизация поддерживает горизонт 35 дней и не переносит ручные изменения из
+Google Calendar обратно на сайт.
 
 ## Workspace Auth Headers
 

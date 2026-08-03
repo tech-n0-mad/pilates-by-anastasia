@@ -16,11 +16,26 @@ export interface RuntimeEnv {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   GOOGLE_REFRESH_TOKEN?: string;
+  GOOGLE_CALENDAR_ID?: string;
+  CALENDAR_ENABLED?: string;
   RESEND_API_KEY?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
   CRON_SECRET?: string;
   CANCEL_TOKEN_SECRET?: string;
+}
+
+export function isCalendarEnabled(runtimeEnv: RuntimeEnv): boolean {
+  return runtimeEnv.CALENDAR_ENABLED?.trim().toLocaleLowerCase("en-US") === "true";
+}
+
+export function isCalendarConfigured(runtimeEnv: RuntimeEnv): boolean {
+  return Boolean(
+    runtimeEnv.GOOGLE_CLIENT_ID?.trim() &&
+      runtimeEnv.GOOGLE_CLIENT_SECRET?.trim() &&
+      runtimeEnv.GOOGLE_REFRESH_TOKEN?.trim() &&
+      runtimeEnv.GOOGLE_CALENDAR_ID?.trim(),
+  );
 }
 
 export function getRuntimeEnv(): RuntimeEnv {

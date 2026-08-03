@@ -13,6 +13,7 @@
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "gmail:connect": "node --env-file-if-exists=.env.local scripts/gmail-oauth.mjs",
+    "google:connect": "node --env-file-if-exists=.env.local scripts/gmail-oauth.mjs",
     "telegram:webhook": "node --env-file-if-exists=.env.local scripts/register-telegram-webhook.mjs"
   },
   "dependencies": {

@@ -1,7 +1,8 @@
 import { getAuthorizedAdmin } from "@/lib/admin-auth";
 import { cancelClassSession, parseSessionId } from "@/lib/class-sessions";
 import { processOutbox } from "@/lib/outbox";
-import { getRuntimeEnv } from "@/lib/runtime-env";
+import { getRuntimeEnv, isCalendarConfigured } from "@/lib/runtime-env";
+import { syncCalendarSession } from "@/lib/calendar-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,13 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (result === "cancelled") {
     await processOutbox(env, 50);
+    if (isCalendarConfigured(env)) {
+      try {
+        await syncCalendarSession(env, sessionId);
+      } catch {
+        // The D1 cancellation is authoritative. Calendar can be retried from admin.
+      }
+    }
   }
 
   const redirectUrl = new URL(`/admin/classes/${sessionId}`, request.url);

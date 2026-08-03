@@ -1,0 +1,30 @@
+name: Sync Google Calendar
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+      timezone: "Europe/Warsaw"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: google-calendar-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Synchronize the next 35 days
+        env:
+          CALENDAR_CRON_SECRET: ${{ secrets.REMINDER_CRON_SECRET }}
+          CALENDAR_ENDPOINT_URL: ${{ vars.CALENDAR_ENDPOINT_URL || 'https://pilates-by-anastasia.egorpryimak.chatgpt.site/api/cron/calendar-sync' }}
+        run: |
+          test -n "$CALENDAR_CRON_SECRET"
+          test -n "$CALENDAR_ENDPOINT_URL"
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer $CALENDAR_CRON_SECRET" \
+            "$CALENDAR_ENDPOINT_URL"

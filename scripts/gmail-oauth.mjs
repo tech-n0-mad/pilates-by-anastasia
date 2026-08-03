@@ -32,13 +32,16 @@ authorizationUrl.search = new URLSearchParams({
   client_id: clientId,
   redirect_uri: redirectUri,
   response_type: "code",
-  scope: "https://www.googleapis.com/auth/gmail.send",
+  scope: [
+    "https://www.googleapis.com/auth/gmail.send",
+    "https://www.googleapis.com/auth/calendar.events.owned",
+  ].join(" "),
   access_type: "offline",
   prompt: "consent",
   state,
 }).toString();
 
-console.log("\nОткройте эту ссылку в браузере и разрешите отправку писем:\n");
+console.log("\nОткройте эту ссылку и разрешите отправку писем и управление событиями собственного календаря:\n");
 console.log(authorizationUrl.toString());
 console.log(`\nRedirect URI для OAuth-клиента: ${redirectUri}\n`);
 
@@ -74,7 +77,7 @@ const server = createServer(async (request, response) => {
     }
 
     response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    response.end("<h1>Gmail подключён</h1><p>Можно закрыть эту вкладку и вернуться в терминал.</p>");
+    response.end("<h1>Gmail и Google Calendar подключены</h1><p>Можно закрыть эту вкладку и вернуться в терминал.</p>");
     console.log("\nСохраните это значение как секрет GOOGLE_REFRESH_TOKEN:\n");
     console.log(token.refresh_token);
     console.log("\nНе добавляйте его в Git или переписку.\n");

@@ -7,7 +7,8 @@ import {
   type AttendanceStatus,
   type ClassSessionStatus,
 } from "@/lib/class-sessions";
-import type { RuntimeEnv } from "@/lib/runtime-env";
+import { isCalendarConfigured, type RuntimeEnv } from "@/lib/runtime-env";
+import type { CalendarSyncStatus } from "@/lib/calendar-sync";
 import { formatClassDate, getClassTitle } from "@/lib/schedule";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +41,19 @@ function actionMessage(action?: string): string | null {
   if (action === "reminder_queued") return "Напоминание отправлено.";
   if (action === "cancelled") return "Запись участника отменена.";
   if (action === "retried") return "Повторная отправка выполнена.";
+  if (action === "calendar_synced") return "Занятие синхронизировано с Google Calendar.";
+  if (action === "calendar_pending") {
+    return "Событие создано. Google Meet ещё готовится — повторите синхронизацию чуть позже.";
+  }
+  if (action === "calendar_error") return "Синхронизация не удалась. Причина указана ниже.";
+  if (action === "calendar_not_configured") return "Google Calendar ещё не настроен полностью.";
   return null;
+}
+
+function actionTone(action?: string): "success" | "error" {
+  return action === "calendar_error" || action === "calendar_not_configured"
+    ? "error"
+    : "success";
 }
 
 function attendanceLabel(value: AttendanceStatus): string {
@@ -86,13 +99,18 @@ async function ClassSessionContent({
   const classTime = parsed.classType === "beginner" ? "19:00" : "09:00";
   const [session, bookingsResult] = await Promise.all([
     runtimeEnv.DB.prepare(
-      `SELECT status, cancellation_note
+      `SELECT status, cancellation_note, calendar_sync_status,
+       calendar_last_error, meet_url, calendar_synced_at
        FROM class_sessions WHERE id = ?`,
     )
       .bind(sessionId)
       .first<{
         status: ClassSessionStatus;
         cancellation_note: string | null;
+        calendar_sync_status: CalendarSyncStatus;
+        calendar_last_error: string | null;
+        meet_url: string | null;
+        calendar_synced_at: number | null;
       }>(),
     runtimeEnv.DB.prepare(
       `SELECT id, source, attendee_name, attendee_email, telegram_user_id,
@@ -120,6 +138,8 @@ async function ClassSessionContent({
   const sessionStatus = session?.status ?? "scheduled";
   const ended = hasSessionEnded(parsed.classDate, classTime);
   const notice = actionMessage(action);
+  const calendarStatus = session?.calendar_sync_status ?? "pending";
+  const calendarConfigured = isCalendarConfigured(runtimeEnv);
 
   return (
     <main className="adminShell">
@@ -138,7 +158,11 @@ async function ClassSessionContent({
         </div>
       </header>
 
-      {notice && <p className="adminFlash success">{notice}</p>}
+      {notice && (
+        <p className={`adminToast ${actionTone(action)}`} role="status" aria-live="polite">
+          {notice}
+        </p>
+      )}
 
       <section className="adminStats" aria-label="Сводка занятия">
         <article><span>Записано</span><strong>{active.length}</strong></article>
@@ -146,6 +170,50 @@ async function ClassSessionContent({
         <article><span>Не пришло</span><strong>{noShow}</strong></article>
         <article><span>Отменено</span><strong>{cancelled.length}</strong></article>
         <article><span>Не отмечено</span><strong>{unmarked}</strong></article>
+      </section>
+
+      <section
+        className={`adminIntegration ${calendarStatus === "error" ? "attention" : "connected"}`}
+      >
+        <div className="adminIntegrationHead">
+          <div>
+            <p className="adminKicker">GOOGLE CALENDAR</p>
+            <h2>Google Calendar и Meet</h2>
+          </div>
+          <span className={`integrationBadge ${calendarStatus === "synced" ? "connected" : "attention"}`}>
+            {calendarStatus === "synced"
+              ? "Синхронизировано"
+              : calendarStatus === "error"
+                ? "Ошибка"
+                : "Ожидает"}
+          </span>
+        </div>
+        {sessionStatus === "cancelled" && calendarStatus === "synced" ? (
+          <p>Событие удалено из календаря.</p>
+        ) : (
+          <>
+            {session?.meet_url && (
+              <p>
+                <a href={session.meet_url} target="_blank" rel="noreferrer">
+                  Открыть Google Meet ↗
+                </a>
+              </p>
+            )}
+          </>
+        )}
+        {session?.calendar_last_error && (
+          <p className="integrationError">{session.calendar_last_error}</p>
+        )}
+        {calendarConfigured ? (
+          <form action="/api/admin/calendar/sync" method="post">
+            <input type="hidden" name="session_id" value={sessionId} />
+            <button className="button secondary" type="submit">
+              {calendarStatus === "error" ? "Повторить синхронизацию" : "Синхронизировать заново"}
+            </button>
+          </form>
+        ) : (
+          <p>Интеграция ещё не настроена; используется резервная Meet-ссылка.</p>
+        )}
       </section>
 
       {sessionStatus === "cancelled" ? (

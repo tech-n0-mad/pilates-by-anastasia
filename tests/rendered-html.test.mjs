@@ -129,3 +129,61 @@ test("reminders have protected automatic and manual triggers", async () => {
   assert.match(adminPage, /Отправить сейчас/);
   assert.match(adminPage, /Напоминание/);
 });
+
+test("Google Calendar uses an adapter, unique Meet events, and one-way sync", async () => {
+  const [
+    schema,
+    types,
+    google,
+    sync,
+    adminRoute,
+    cronRoute,
+    workflow,
+    oauth,
+    bookings,
+    outbox,
+  ] = await Promise.all([
+    source("db/schema.ts"),
+    source("lib/calendar/types.ts"),
+    source("lib/calendar/google.ts"),
+    source("lib/calendar-sync.ts"),
+    source("app/api/admin/calendar/sync/route.ts"),
+    source("app/api/cron/calendar-sync/route.ts"),
+    source(".github/workflows/sync-calendar.yml"),
+    source("scripts/gmail-oauth.mjs"),
+    source("lib/bookings.ts"),
+    source("lib/outbox.ts"),
+  ]);
+
+  for (const field of [
+    "googleCalendarEventId",
+    "googleCalendarHtmlLink",
+    "meetUrl",
+    "calendarSyncStatus",
+    "calendarLastError",
+    "calendarSyncedAt",
+  ]) {
+    assert.match(schema, new RegExp(field));
+  }
+  assert.match(types, /interface CalendarProvider/);
+  assert.match(types, /createEvent/);
+  assert.match(types, /updateEvent/);
+  assert.match(types, /deleteEvent/);
+  assert.match(google, /conferenceDataVersion=1/);
+  assert.match(google, /createRequest/);
+  assert.match(google, /base32Hex/);
+  assert.match(google, /Europe\/Warsaw/);
+  assert.match(google, /sendUpdates=none/);
+  assert.doesNotMatch(google, /attendees/);
+  assert.match(sync, /buildUpcomingSlots\(new Date\(\), 35\)/);
+  assert.match(sync, /google_calendar_event_id/);
+  assert.match(sync, /calendar_sync_status = 'error'/);
+  assert.match(adminRoute, /getAuthorizedAdmin/);
+  assert.match(cronRoute, /CRON_SECRET/);
+  assert.match(cronRoute, /isCalendarEnabled/);
+  assert.match(workflow, /timezone: "Europe\/Warsaw"/);
+  assert.match(oauth, /calendar\.events\.owned/);
+  assert.match(oauth, /gmail\.send/);
+  assert.match(bookings, /isCalendarEnabled/);
+  assert.match(outbox, /LEFT JOIN class_sessions/);
+});

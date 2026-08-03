@@ -303,7 +303,25 @@ h2 { font-size: clamp(43px, 5vw, 74px); }
 .adminStats span { display: block; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
 .adminStats strong { display: block; margin-top: 8px; font-family: Georgia, serif; font-size: 30px; font-weight: 400; }
 .adminStats article.hasError { border-color: #b96b5d; background: #f7e8e3; }
-.adminFlash { width: max-content; max-width: 100%; margin: 0 0 22px; }
+.adminToast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 20;
+  max-width: min(420px, calc(100vw - 48px));
+  margin: 0;
+  padding: 14px 18px;
+  border: 1px solid #789482;
+  background: #e3eee4;
+  box-shadow: 0 12px 30px rgba(35, 52, 44, .16);
+  font-size: 13px;
+  animation: adminToastFade 8s ease forwards;
+}
+.adminToast.error { border-color: #b96b5d; background: #f7e8e3; color: #713e35; }
+@keyframes adminToastFade {
+  0%, 82% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(10px); pointer-events: none; }
+}
 .adminNotice { margin: 22px 0; padding: 25px; background: #f3dfc7; border-left: 4px solid var(--peach); }
 .adminNotice h2 { font-size: 28px; letter-spacing: -.02em; }
 .adminNotice p { margin: 8px 0; font-size: 13px; }
@@ -378,6 +396,10 @@ h2 { font-size: clamp(43px, 5vw, 74px); }
   font-weight: 400;
 }
 .adminClassCard small { color: #65716b; }
+.adminClassCard .calendarState { margin-top: 7px; font-size: 10px; }
+.calendarState.synced { color: #42644d; }
+.calendarState.pending { color: #8a673f; }
+.calendarState.error { color: #984f43; }
 .adminClassCard > .statusBadge { grid-column: 1 / -1; justify-self: start; }
 .adminClassCounts {
   display: flex;
@@ -618,9 +640,11 @@ footer > div > a:not(.brand) { display: block; margin: 10px 0; font-size: 13px; 
   .adminClassCounts { justify-content: start; text-align: left; }
   .classSessionActions { grid-template-columns: 1fr; align-items: start; }
   .classCancelPanel { width: 100%; min-width: 0; }
+  .adminToast { right: 16px; bottom: 16px; max-width: calc(100vw - 32px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  .adminToast { animation: none !important; }
 }

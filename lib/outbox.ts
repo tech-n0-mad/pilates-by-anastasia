@@ -2,7 +2,7 @@ import { createNotificationProvider, type BookingNotification, type Notification
 import type { RuntimeEnv } from "@/lib/runtime-env";
 import { requireDb } from "@/lib/runtime-env";
 import { formatClassDate, getClassTitle } from "@/lib/schedule";
-import { telegramConfirmationText } from "@/lib/bookings";
+import { meetingUrl, telegramConfirmationText } from "@/lib/bookings";
 
 type OutboxRow = {
   id: string;
@@ -24,6 +24,7 @@ type ReminderBookingRow = {
   class_type: "beginner" | "experienced";
   class_time: string;
   status: "booked" | "cancelled";
+  meet_url: string | null;
 };
 
 async function sendEmail(
@@ -224,10 +225,7 @@ function reminderPayload(
     classType: booking.class_type,
     classTime: booking.class_time,
     timezone: "Europe/Warsaw",
-    meetUrl:
-      booking.class_type === "beginner"
-        ? env.MEET_TUESDAY_URL
-        : env.MEET_SATURDAY_URL,
+    meetUrl: meetingUrl(env, booking.class_type, booking.meet_url),
   };
 }
 
@@ -270,10 +268,11 @@ export async function enqueueUpcomingReminders(
   const tomorrow = addIsoDays(warsawNow.date, 1);
   const rows = await db
     .prepare(
-      `SELECT id, source, attendee_name, attendee_email, telegram_chat_id,
-       class_date, class_type, class_time, status
-       FROM bookings
-       WHERE status = 'booked' AND class_date IN (?, ?)`,
+      `SELECT b.id, b.source, b.attendee_name, b.attendee_email, b.telegram_chat_id,
+       b.class_date, b.class_type, b.class_time, b.status, s.meet_url
+       FROM bookings b
+       LEFT JOIN class_sessions s ON s.id = b.session_id
+       WHERE b.status = 'booked' AND b.class_date IN (?, ?)`,
     )
     .bind(warsawNow.date, tomorrow)
     .all<ReminderBookingRow>();
@@ -297,9 +296,11 @@ export async function enqueueManualReminder(
 ): Promise<"queued" | "invalid" | "cancelled" | "missing_recipient"> {
   const booking = await requireDb(env)
     .prepare(
-      `SELECT id, source, attendee_name, attendee_email, telegram_chat_id,
-       class_date, class_type, class_time, status
-       FROM bookings WHERE id = ?`,
+      `SELECT b.id, b.source, b.attendee_name, b.attendee_email, b.telegram_chat_id,
+       b.class_date, b.class_type, b.class_time, b.status, s.meet_url
+       FROM bookings b
+       LEFT JOIN class_sessions s ON s.id = b.session_id
+       WHERE b.id = ?`,
     )
     .bind(bookingId)
     .first<ReminderBookingRow>();

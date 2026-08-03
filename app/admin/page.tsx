@@ -10,7 +10,12 @@ import {
   type ScheduleSlot,
 } from "@/lib/schedule";
 import { getTelegramWebhookStatus } from "@/lib/telegram";
-import type { RuntimeEnv } from "@/lib/runtime-env";
+import {
+  isCalendarConfigured,
+  isCalendarEnabled,
+  type RuntimeEnv,
+} from "@/lib/runtime-env";
+import type { CalendarSyncStatus } from "@/lib/calendar-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +37,9 @@ type ClassSessionRow = {
   id: string;
   status: ClassSessionStatus;
   cancellation_note: string | null;
+  calendar_sync_status: CalendarSyncStatus;
+  calendar_last_error: string | null;
+  meet_url: string | null;
 };
 
 type DeliveryRow = {
@@ -113,7 +121,23 @@ function actionMessage(action?: string): string | null {
   if (action === "reminder_unavailable") {
     return "Напоминание нельзя отправить для этой записи.";
   }
+  if (action === "calendar_synced") return "Google Calendar синхронизирован.";
+  if (action === "calendar_pending") {
+    return "События созданы. Google Meet ещё готовится для части занятий — повторите синхронизацию чуть позже.";
+  }
+  if (action === "calendar_error") {
+    return "Часть событий не синхронизировалась. Ошибки показаны в блоке Google Calendar.";
+  }
+  if (action === "calendar_not_configured") {
+    return "Google Calendar ещё не настроен полностью.";
+  }
   return null;
+}
+
+function actionTone(action?: string): "success" | "error" {
+  return action === "calendar_error" || action === "calendar_not_configured"
+    ? "error"
+    : "success";
 }
 
 async function AdminContent({ params }: { params: AdminSearchParams }) {
@@ -145,7 +169,8 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
        GROUP BY booking_id, channel, template, status`,
     ).all<DeliveryRow>(),
     runtimeEnv.DB.prepare(
-      `SELECT id, status, cancellation_note FROM class_sessions`,
+      `SELECT id, status, cancellation_note, calendar_sync_status,
+       calendar_last_error, meet_url FROM class_sessions`,
     ).all<ClassSessionRow>(),
     getTelegramWebhookStatus(runtimeEnv),
   ]);
@@ -219,6 +244,9 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
       id,
       slot,
       status: sessionOverrides.get(id)?.status ?? "scheduled",
+      calendarSyncStatus: sessionOverrides.get(id)?.calendar_sync_status ?? "pending",
+      calendarError: sessionOverrides.get(id)?.calendar_last_error ?? null,
+      meetUrl: sessionOverrides.get(id)?.meet_url ?? null,
       booked: active.length,
       cancelled: bookings.length - active.length,
       attended: active.filter((booking) => booking.attendance_status === "attended").length,
@@ -241,6 +269,15 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
       runtimeEnv.NOTIFICATION_FROM_EMAIL,
   );
   const meetReady = Boolean(runtimeEnv.MEET_TUESDAY_URL && runtimeEnv.MEET_SATURDAY_URL);
+  const calendarConfigured = isCalendarConfigured(runtimeEnv);
+  const calendarEnabled = isCalendarEnabled(runtimeEnv);
+  const calendarCounts = upcomingSessions.reduce(
+    (counts, session) => {
+      counts[session.calendarSyncStatus] += 1;
+      return counts;
+    },
+    { synced: 0, pending: 0, error: 0 } as Record<CalendarSyncStatus, number>,
+  );
 
   return (
     <main className="adminShell">
@@ -274,7 +311,11 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
         </article>
       </section>
 
-      {notice && <p className="adminFlash success">{notice}</p>}
+      {notice && (
+        <p className={`adminToast ${actionTone(params.action)}`} role="status" aria-live="polite">
+          {notice}
+        </p>
+      )}
 
       <section className="adminClasses" id="classes">
         <div className="adminSectionHead">
@@ -295,6 +336,13 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
                 <span>{formatClassDate(session.slot.date)}</span>
                 <strong>{getClassTitle(session.slot.classType)}</strong>
                 <small>{session.slot.time} · Europe/Warsaw</small>
+                <small className={`calendarState ${session.calendarSyncStatus}`}>
+                  Calendar: {session.calendarSyncStatus === "synced"
+                    ? "синхронизировано"
+                    : session.calendarSyncStatus === "error"
+                      ? "ошибка"
+                      : "ожидает"}
+                </small>
               </div>
               <div className="adminClassCounts">
                 <span><b>{session.booked}</b> записано</span>
@@ -350,6 +398,54 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
           </form>
         </section>
       )}
+
+      <section
+        className={`adminIntegration ${calendarConfigured ? "connected" : "attention"}`}
+        id="calendar-setup"
+      >
+        <div className="adminIntegrationHead">
+          <div>
+            <p className="adminKicker">ИНТЕГРАЦИЯ</p>
+            <h2>Google Calendar</h2>
+          </div>
+          <span className={`integrationBadge ${calendarConfigured ? "connected" : "attention"}`}>
+            {!calendarConfigured
+              ? "Нужно настроить"
+              : calendarEnabled
+                ? "Включён"
+                : "Тестовый режим"}
+          </span>
+        </div>
+        {calendarConfigured ? (
+          <>
+            <p>
+              Синхронизировано: {calendarCounts.synced} · ожидает: {calendarCounts.pending} ·
+              ошибок: {calendarCounts.error}.
+            </p>
+            {!calendarEnabled && (
+              <p>
+                Новые Meet-ссылки пока не отправляются клиентам. Сначала создайте и проверьте события,
+                затем включите интеграцию.
+              </p>
+            )}
+            {upcomingSessions.some((session) => session.calendarError) && (
+              <p className="integrationError">
+                Есть ошибки синхронизации. Откройте занятие, чтобы увидеть причину и повторить попытку.
+              </p>
+            )}
+            <form action="/api/admin/calendar/sync" method="post">
+              <button className="button primary" type="submit">
+                Синхронизировать 35 дней
+              </button>
+            </form>
+          </>
+        ) : (
+          <p>
+            Добавьте ID календаря и заново подключите Google с разрешением на события. До этого
+            продолжают работать две резервные Meet-ссылки.
+          </p>
+        )}
+      </section>
 
       <section
         className={`adminIntegration ${telegram.connected ? "connected" : "attention"}`}

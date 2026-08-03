@@ -1,4 +1,5 @@
 import type { RuntimeEnv } from "@/lib/runtime-env";
+import { getGoogleAccessToken } from "@/lib/google-oauth";
 import { renderEmail } from "./templates";
 import type { BookingNotification, EmailMessage, NotificationProvider } from "./types";
 
@@ -48,27 +49,9 @@ function mimeMessage(fromName: string, fromEmail: string, message: EmailMessage)
 export class GmailNotificationProvider implements NotificationProvider {
   constructor(private readonly env: RuntimeEnv) {}
 
-  private async accessToken(): Promise<string> {
-    const response = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: requireValue(this.env.GOOGLE_CLIENT_ID, "GOOGLE_CLIENT_ID"),
-        client_secret: requireValue(this.env.GOOGLE_CLIENT_SECRET, "GOOGLE_CLIENT_SECRET"),
-        refresh_token: requireValue(this.env.GOOGLE_REFRESH_TOKEN, "GOOGLE_REFRESH_TOKEN"),
-        grant_type: "refresh_token",
-      }),
-    });
-    const payload = (await response.json()) as { access_token?: string; error?: string };
-    if (!response.ok || !payload.access_token) {
-      throw new Error(`Gmail authorization failed: ${payload.error ?? response.status}`);
-    }
-    return payload.access_token;
-  }
-
   private async send(message: EmailMessage): Promise<void> {
     const fromEmail = requireValue(this.env.NOTIFICATION_FROM_EMAIL, "NOTIFICATION_FROM_EMAIL");
-    const token = await this.accessToken();
+    const token = await getGoogleAccessToken(this.env);
     const response = await fetch(
       "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
       {

@@ -15,6 +15,13 @@
       "when": 1785427528937,
       "tag": "0001_uneven_skrulls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1785491718750,
+      "tag": "0002_late_goblin_queen",
+      "breakpoints": true
     }
   ]
 }
