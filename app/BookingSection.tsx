@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { buildUpcomingSlots, getSessionId, type ScheduleSlot } from "@/lib/schedule";
 
 const monthFormatter = new Intl.DateTimeFormat("ru-RU", {
@@ -26,6 +26,9 @@ export default function BookingSection() {
     status: "idle" | "sending" | "success" | "error";
     message?: string;
   }>({ status: "idle" });
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileContainer = useRef<HTMLDivElement>(null);
   const selected = slots[selectedSlot];
   const selectedCancelled = selected
     ? cancelledSessions.has(getSessionId(selected.date, selected.classType))
@@ -74,6 +77,42 @@ export default function BookingSection() {
     };
   }, [slots]);
 
+  useEffect(() => {
+    let active = true;
+    fetch("/api/public-config")
+      .then((response) => response.json())
+      .then((payload: { turnstileSiteKey?: string | null }) => {
+        if (active) setTurnstileSiteKey(payload.turnstileSiteKey ?? null);
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!turnstileSiteKey || !turnstileContainer.current) return;
+    const render = () => {
+      const api = window.turnstile;
+      if (!api || !turnstileContainer.current) return;
+      turnstileContainer.current.replaceChildren();
+      api.render(turnstileContainer.current, {
+        sitekey: turnstileSiteKey,
+        theme: "light",
+        callback: (token: string) => setTurnstileToken(token),
+        "expired-callback": () => setTurnstileToken(null),
+      });
+    };
+    const existing = document.querySelector('script[src^="https://challenges.cloudflare.com/turnstile/"]');
+    if (existing) {
+      render();
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.async = true;
+    script.onload = render;
+    document.head.appendChild(script);
+  }, [turnstileSiteKey]);
+
   function chooseSlot(index: number) {
     const slot = slots[index];
     if (!slot || cancelledSessions.has(getSessionId(slot.date, slot.classType))) return;
@@ -108,6 +147,7 @@ export default function BookingSection() {
           email: data.get("email"),
           website: data.get("website"),
           consent: data.get("consent") === "yes",
+          turnstileToken,
           classDate: selected.date,
           classType: selected.classType,
         }),
@@ -119,6 +159,7 @@ export default function BookingSection() {
         message: payload.message ?? "Запись подтверждена.",
       });
       form.reset();
+      setTurnstileToken(null);
     } catch (error) {
       setState({
         status: "error",
@@ -241,6 +282,7 @@ export default function BookingSection() {
               и получения связанных с ним уведомлений.
             </span>
           </label>
+          {turnstileSiteKey && <div className="turnstile" ref={turnstileContainer} />}
           <button className="button dark" type="submit" disabled={state.status === "sending"}>
             {state.status === "sending" ? "Записываем…" : "Записаться по email"} <span>↗</span>
           </button>

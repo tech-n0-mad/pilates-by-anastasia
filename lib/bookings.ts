@@ -25,6 +25,14 @@ export type BookingResult = {
   slot: ScheduleSlot;
 };
 
+export type TelegramBooking = {
+  id: string;
+  classDate: string;
+  classType: ClassType;
+  classTime: string;
+  meetUrl?: string;
+};
+
 function normalizeEmail(value: string): string {
   return value.trim().toLocaleLowerCase("en-US");
 }
@@ -363,6 +371,35 @@ export async function cancelTelegramBooking(
   }
   await db.batch(statements);
   return "cancelled";
+}
+
+export async function getTelegramBookings(
+  env: RuntimeEnv,
+  telegramUserId: string,
+): Promise<TelegramBooking[]> {
+  const rows = await requireDb(env)
+    .prepare(
+      `SELECT b.id, b.class_date, b.class_type, b.class_time, s.meet_url
+       FROM bookings b LEFT JOIN class_sessions s ON s.id = b.session_id
+       WHERE b.telegram_user_id = ? AND b.status = 'booked'
+         AND (s.status IS NULL OR s.status = 'scheduled')
+       ORDER BY b.class_date ASC, b.class_time ASC LIMIT 12`,
+    )
+    .bind(telegramUserId)
+    .all<{
+      id: string;
+      class_date: string;
+      class_type: ClassType;
+      class_time: string;
+      meet_url: string | null;
+    }>();
+  return rows.results.map((row) => ({
+    id: row.id,
+    classDate: row.class_date,
+    classType: row.class_type,
+    classTime: row.class_time,
+    meetUrl: meetingUrl(env, row.class_type, row.meet_url),
+  }));
 }
 
 export async function cancelBookingByAdmin(

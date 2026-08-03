@@ -7,10 +7,22 @@ import type { CalendarSyncStatus } from "@/lib/calendar-sync";
 import { isCalendarConfigured, isCalendarEnabled, type RuntimeEnv } from "@/lib/runtime-env";
 import { buildUpcomingSlots } from "@/lib/schedule";
 import { getTelegramWebhookStatus } from "@/lib/telegram";
+import type { SystemJobName, SystemJobStatus } from "@/lib/system-jobs";
 
 export const dynamic = "force-dynamic";
 
 type SearchParams = { action?: string };
+type SystemJobRow = { name: SystemJobName; status: SystemJobStatus; last_run_at: number; duration_ms: number; summary: string | null; last_error: string | null };
+
+function jobLabel(name: SystemJobName): string {
+  if (name === "calendar_sync") return "Синхронизация Calendar";
+  if (name === "data_retention") return "Очистка устаревших данных";
+  return "Напоминания";
+}
+
+function jobTime(value: number): string {
+  return new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Warsaw" }).format(new Date(value));
+}
 
 export default async function SettingsPage({
   searchParams,
@@ -28,7 +40,7 @@ export default async function SettingsPage({
   }
 
   const slots = buildUpcomingSlots(new Date(), 35);
-  const [failedResult, calendarResult, telegram] = await Promise.all([
+  const [failedResult, calendarResult, telegram, jobsResult] = await Promise.all([
     runtimeEnv.DB.prepare(`SELECT COUNT(*) AS count FROM notification_outbox WHERE status = 'failed'`).first<{ count: number }>(),
     slots.length
       ? runtimeEnv.DB.prepare(
@@ -36,6 +48,7 @@ export default async function SettingsPage({
         ).bind(slots[0].date, slots.at(-1)?.date).all<{ calendar_sync_status: CalendarSyncStatus }>()
       : Promise.resolve({ results: [] as { calendar_sync_status: CalendarSyncStatus }[] }),
     getTelegramWebhookStatus(runtimeEnv),
+    runtimeEnv.DB.prepare("SELECT name, status, last_run_at, duration_ms, summary, last_error FROM system_jobs ORDER BY name").all<SystemJobRow>(),
   ]);
   const calendarCounts = calendarResult.results.reduce(
     (counts, row) => ({ ...counts, [row.calendar_sync_status]: counts[row.calendar_sync_status] + 1 }),
@@ -70,6 +83,19 @@ export default async function SettingsPage({
         <div className="adminIntegrationHead"><div><p className="adminKicker">УВЕДОМЛЕНИЯ</p><h2>Gmail и доставка</h2></div><span className={`integrationBadge ${gmailReady ? "connected" : "attention"}`}>{gmailReady ? "Готово" : "Не настроено"}</span></div>
         <p>{gmailReady ? "Подтверждения, отмены и напоминания отправляются от проектного Gmail. Секреты не отображаются в админке." : "Для email-уведомлений нужны OAuth-данные Gmail и адрес отправителя."}</p>
         <a className="button secondary" href="/admin/delivery">{failedDeliveries > 0 ? `Открыть журнал: ошибок ${failedDeliveries}` : "Открыть журнал доставки"}</a>
+      </section>
+
+      <section className="adminIntegration" id="automation">
+        <div className="adminIntegrationHead"><div><p className="adminKicker">АВТОМАТИЗАЦИЯ</p><h2>Фоновые задачи</h2></div></div>
+        <p>Здесь отображается последняя попытка автоматической синхронизации Calendar и отправки напоминаний.</p>
+        <div className="jobStatusList">
+          {jobsResult.results.length ? jobsResult.results.map((job) => (
+            <div className={`jobStatus ${job.status}`} key={job.name}>
+              <div><strong>{jobLabel(job.name)}</strong><small>{jobTime(job.last_run_at)} · {job.duration_ms} мс</small></div>
+              <div><span className="integrationBadge">{job.status === "ok" ? "Успешно" : job.status === "skipped" ? "Пропущено" : "Ошибка"}</span>{job.last_error ? <small className="integrationError">{job.last_error}</small> : job.summary ? <small>{job.summary}</small> : null}</div>
+            </div>
+          )) : <p className="adminMuted">Автоматические задачи ещё не запускались после обновления.</p>}
+        </div>
       </section>
     </main>
   );

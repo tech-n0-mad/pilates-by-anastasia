@@ -1,5 +1,6 @@
 import { syncCalendarHorizon } from "@/lib/calendar-sync";
 import { getRuntimeEnv, isCalendarEnabled } from "@/lib/runtime-env";
+import { recordSystemJob } from "@/lib/system-jobs";
 
 export const dynamic = "force-dynamic";
 
@@ -10,8 +11,22 @@ export async function POST(request: Request): Promise<Response> {
     return new Response("Unauthorized", { status: 401 });
   }
   if (!isCalendarEnabled(env)) {
+    await recordSystemJob(env, "calendar_sync", "skipped", Date.now(), "Calendar отключён настройкой сайта.");
     return Response.json({ ok: true, skipped: true, reason: "calendar_disabled" });
   }
-  const result = await syncCalendarHorizon(env);
-  return Response.json({ ok: result.errors === 0, ...result }, { status: result.errors ? 207 : 200 });
+  const startedAt = Date.now();
+  try {
+    const result = await syncCalendarHorizon(env);
+    await recordSystemJob(
+      env,
+      "calendar_sync",
+      result.errors ? "error" : "ok",
+      startedAt,
+      `Синхронизировано: ${result.synced}; ошибок: ${result.errors}.`,
+    );
+    return Response.json({ ok: result.errors === 0, ...result }, { status: result.errors ? 207 : 200 });
+  } catch (error) {
+    await recordSystemJob(env, "calendar_sync", "error", startedAt, undefined, error);
+    return Response.json({ ok: false }, { status: 500 });
+  }
 }

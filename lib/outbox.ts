@@ -105,7 +105,11 @@ async function sendTelegram(
     row.template === "booking_confirmation"
       ? {
           inline_keyboard: [
-            [{ text: "Отменить запись", callback_data: `cancel|${payload.bookingId}` }],
+            [
+              ...(payload.meetUrl ? [{ text: "Открыть Google Meet", url: payload.meetUrl }] : []),
+              { text: "Отменить запись", callback_data: `cancel|${payload.bookingId}` },
+            ],
+            [{ text: "Мои записи", callback_data: "my_bookings" }],
           ],
         }
       : undefined;

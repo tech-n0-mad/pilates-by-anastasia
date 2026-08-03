@@ -23,6 +23,15 @@ export interface RuntimeEnv {
   TELEGRAM_WEBHOOK_SECRET?: string;
   CRON_SECRET?: string;
   CANCEL_TOKEN_SECRET?: string;
+  RATE_LIMIT_SECRET?: string;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
+}
+
+export function isTurnstileConfigured(runtimeEnv: RuntimeEnv): boolean {
+  return Boolean(
+    runtimeEnv.TURNSTILE_SITE_KEY?.trim() && runtimeEnv.TURNSTILE_SECRET_KEY?.trim(),
+  );
 }
 
 export function isCalendarEnabled(runtimeEnv: RuntimeEnv): boolean {

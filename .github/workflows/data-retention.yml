@@ -1,0 +1,25 @@
+name: Remove expired booking data
+
+on:
+  schedule:
+    - cron: "31 3 * * 1"
+      timezone: "Europe/Warsaw"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Remove expired data
+        env:
+          RETENTION_CRON_SECRET: ${{ secrets.REMINDER_CRON_SECRET }}
+          RETENTION_ENDPOINT_URL: ${{ vars.RETENTION_ENDPOINT_URL || 'https://pilates-by-anastasia.egorpryimak.chatgpt.site/api/cron/data-retention' }}
+        run: |
+          test -n "$RETENTION_CRON_SECRET"
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer $RETENTION_CRON_SECRET" \
+            "$RETENTION_ENDPOINT_URL"

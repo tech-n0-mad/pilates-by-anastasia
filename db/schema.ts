@@ -107,3 +107,26 @@ export const notificationOutbox = sqliteTable(
     index("notification_outbox_booking_idx").on(table.bookingId),
   ],
 );
+
+export const bookingRateLimits = sqliteTable(
+  "booking_rate_limits",
+  {
+    key: text("key").primaryKey(),
+    windowStartedAt: integer("window_started_at").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [index("booking_rate_limits_updated_idx").on(table.updatedAt)],
+);
+
+export const systemJobs = sqliteTable(
+  "system_jobs",
+  {
+    name: text("name").primaryKey(),
+    status: text("status", { enum: ["ok", "error", "skipped"] }).notNull(),
+    lastRunAt: integer("last_run_at").notNull(),
+    durationMs: integer("duration_ms").notNull(),
+    summary: text("summary"),
+    lastError: text("last_error"),
+  },
+);

@@ -1,5 +1,6 @@
 import { enqueueUpcomingReminders, processOutbox } from "@/lib/outbox";
 import { getRuntimeEnv } from "@/lib/runtime-env";
+import { recordSystemJob } from "@/lib/system-jobs";
 
 export const dynamic = "force-dynamic";
 
@@ -9,8 +10,14 @@ export async function POST(request: Request): Promise<Response> {
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return new Response("Unauthorized", { status: 401 });
   }
-
-  const queued = await enqueueUpcomingReminders(env);
-  const sent = await processOutbox(env, 50);
-  return Response.json({ ok: true, queued, sent });
+  const startedAt = Date.now();
+  try {
+    const queued = await enqueueUpcomingReminders(env);
+    const sent = await processOutbox(env, 50);
+    await recordSystemJob(env, "reminders", "ok", startedAt, `Создано напоминаний: ${queued}; отправлено: ${sent}.`);
+    return Response.json({ ok: true, queued, sent });
+  } catch (error) {
+    await recordSystemJob(env, "reminders", "error", startedAt, undefined, error);
+    return Response.json({ ok: false }, { status: 500 });
+  }
 }

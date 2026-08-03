@@ -1,5 +1,6 @@
 import { createBooking } from "@/lib/bookings";
 import { getRuntimeEnv } from "@/lib/runtime-env";
+import { allowBookingAttempt, verifyTurnstile } from "@/lib/booking-protection";
 import type { ClassType } from "@/lib/schedule";
 
 export const dynamic = "force-dynamic";
@@ -13,9 +14,23 @@ export async function POST(request: Request): Promise<Response> {
       classType?: unknown;
       consent?: unknown;
       website?: unknown;
+      turnstileToken?: unknown;
     };
 
     if (body.website) return Response.json({ ok: true }, { status: 201 });
+    const env = getRuntimeEnv();
+    if (!(await allowBookingAttempt(env, request))) {
+      return Response.json(
+        { ok: false, error: "Слишком много попыток. Подождите немного и попробуйте снова." },
+        { status: 429 },
+      );
+    }
+    if (!(await verifyTurnstile(env, body.turnstileToken, request))) {
+      return Response.json(
+        { ok: false, error: "Пожалуйста, подтвердите, что вы не робот, и попробуйте снова." },
+        { status: 400 },
+      );
+    }
     if (body.consent !== true) {
       return Response.json(
         { ok: false, error: "Нужно согласие на обработку данных для записи" },
@@ -31,7 +46,6 @@ export async function POST(request: Request): Promise<Response> {
       return Response.json({ ok: false, error: "Проверьте данные формы" }, { status: 400 });
     }
 
-    const env = getRuntimeEnv();
     const requestUrl = new URL(request.url);
     const origin = env.APP_BASE_URL?.replace(/\/$/u, "") ?? requestUrl.origin;
     const result = await createBooking(env, {

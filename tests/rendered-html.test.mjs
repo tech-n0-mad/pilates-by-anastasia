@@ -218,3 +218,41 @@ test("Google Calendar uses an adapter, unique Meet events, and one-way sync", as
   assert.match(bookings, /isCalendarEnabled/);
   assert.match(outbox, /LEFT JOIN class_sessions/);
 });
+
+test("launch safeguards protect the form and expose automation health", async () => {
+  const [protection, bookingRoute, settings, reminders, calendar, retention, workflow, privacy] = await Promise.all([
+    source("lib/booking-protection.ts"),
+    source("app/api/bookings/route.ts"),
+    source("app/admin/settings/page.tsx"),
+    source("app/api/cron/reminders/route.ts"),
+    source("app/api/cron/calendar-sync/route.ts"),
+    source("app/api/cron/data-retention/route.ts"),
+    source(".github/workflows/data-retention.yml"),
+    source("app/privacy/page.tsx"),
+  ]);
+  assert.match(protection, /MAX_ATTEMPTS = 6/);
+  assert.match(protection, /turnstile\/v0\/siteverify/);
+  assert.match(bookingRoute, /allowBookingAttempt/);
+  assert.match(bookingRoute, /verifyTurnstile/);
+  assert.match(settings, /Фоновые задачи/);
+  assert.match(reminders, /recordSystemJob/);
+  assert.match(calendar, /recordSystemJob/);
+  assert.match(retention, /365 \* 24/);
+  assert.match(workflow, /data-retention/);
+  assert.match(privacy, /12 месяцев/);
+});
+
+test("Telegram lets a client manage their own upcoming bookings", async () => {
+  const [webhook, bookings, outbox] = await Promise.all([
+    source("app/api/telegram/webhook/route.ts"),
+    source("lib/bookings.ts"),
+    source("lib/outbox.ts"),
+  ]);
+  assert.match(webhook, /Мои записи/);
+  assert.match(webhook, /getTelegramBookings/);
+  assert.match(webhook, /Повторить подтверждение/);
+  assert.match(webhook, /Открыть Google Meet/);
+  assert.match(webhook, /Выбрать другое занятие/);
+  assert.match(bookings, /telegram_user_id = \?/);
+  assert.match(outbox, /Мои записи/);
+});

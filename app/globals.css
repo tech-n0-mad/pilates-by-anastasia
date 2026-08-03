@@ -245,6 +245,7 @@ h2 { font-size: clamp(38px, 4vw, 58px); }
   letter-spacing: 0;
   text-transform: none;
 }
+.turnstile { min-height: 65px; margin: 18px 0 4px; }
 .honeypot {
   position: absolute !important;
   left: -10000px !important;
@@ -598,6 +599,17 @@ footer > div > a:not(.brand) { display: block; margin: 10px 0; font-size: 13px; 
 .footerActions { align-self: center; display: grid; justify-items: start; gap: 12px; }
 .footerActions .eyebrow { margin: 0 0 5px; color: inherit; opacity: .65; }
 .footerActions a { border-bottom: 1px solid currentColor; font-size: 14px; }
+.legalPage { max-width: 760px; margin: 0 auto; padding: 90px 28px 120px; color: var(--ink); }
+.legalPage h1 { margin: 24px 0 36px; font-size: clamp(48px, 7vw, 88px); line-height: .95; }
+.legalPage h2 { margin: 42px 0 12px; font-family: Georgia, serif; font-size: 29px; }
+.legalPage p { max-width: 680px; color: #47554f; line-height: 1.75; }
+.legalBack { display: inline-block; margin-bottom: 52px; color: var(--forest); }
+.jobStatusList { display: grid; gap: 10px; margin-top: 18px; }
+.jobStatus { display: flex; justify-content: space-between; gap: 20px; padding: 15px; border: 1px solid var(--line); background: #fcfaf5; }
+.jobStatus > div { display: grid; gap: 4px; }
+.jobStatus > div:last-child { justify-items: end; text-align: right; }
+.jobStatus small { color: #65716b; font-size: 12px; }
+.jobStatus.error { border-color: #b96b5d; }
 .copyright { position: absolute; bottom: 25px; left: 7vw; font-size: 10px; opacity: .5; }
 
 @keyframes rise {
@@ -643,6 +655,8 @@ footer > div > a:not(.brand) { display: block; margin: 10px 0; font-size: 13px; 
   .slot small { font-size: 8px; }
   footer { grid-template-columns: 1fr 1fr; padding: 70px 20px 110px; }
   .footerBrand { grid-column: 1 / -1; }
+  .jobStatus { display: grid; }
+  .jobStatus > div:last-child { justify-items: start; text-align: left; }
   .copyright { left: 20px; }
   .adminShell { padding: 35px 16px 70px; }
   .adminHeader { align-items: start; flex-direction: column; }

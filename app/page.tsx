@@ -167,6 +167,7 @@ export default function Home() {
           <p className="eyebrow">ЗАПИСЬ НА ЗАНЯТИЕ</p>
           <a href="/api/telegram/start">Через Telegram ↗</a>
           <a href="#email-booking">Через email ↓</a>
+          <a href="/privacy">Данные и конфиденциальность</a>
         </div>
         <p className="copyright">© 2026 Pilates by Anastasia · Учебная версия</p>
       </footer>
