@@ -16,8 +16,8 @@ export async function generateMetadata(): Promise<Metadata> {
     title,
     description,
     icons: {
-      icon: "/favicon.svg",
-      shortcut: "/favicon.svg",
+      icon: [{ url: "/shoulder-bridge-logo.png", type: "image/png" }],
+      shortcut: "/shoulder-bridge-logo.png",
     },
     openGraph: {
       title,

@@ -5,18 +5,28 @@ import BookingSection from "./BookingSection";
 const benefits = [
   {
     number: "01",
-    title: "Точно под ваш уровень",
-    text: "Два понятных маршрута: мягкий старт для новичков и осознанная прогрессия для тех, кто уже знаком с пилатесом.",
+    title: "Под ваш уровень",
+    text: <>
+      У каждого упражнения есть несколько вариантов.<br />
+      Можно начать с основ и постепенно добавлять сложность.
+    </>,
   },
   {
     number: "02",
-    title: "Внимание к деталям",
-    text: "Небольшие группы помогают видеть технику каждого, а ясные подсказки — двигаться уверенно даже через экран.",
+    title: "Внимание к технике",
+    text: <>
+      Я подробно объясняю движения и подсказываю,<br />
+      на что обратить внимание. Инструкции чёткие,<br />
+      поэтому не нужно постоянно смотреть на экран.
+    </>,
   },
   {
     number: "03",
-    title: "Практика дома",
-    text: "Нужны только коврик, спокойное место и Google Meet. Дополнительное оборудование подключаем постепенно и по желанию.",
+    title: "Плавный флоу",
+    text: <>
+      Одно движение естественно переходит в другое,<br />
+      поэтому тренировки комфортны и при этом эффективны.
+    </>,
   },
 ];
 
@@ -48,14 +58,14 @@ export default function Home() {
   return (
     <main>
       <header className="nav">
-        <a className="brand" href="#top" aria-label="Pilates by Anastasia — на главную">
-          <BrandMark />
-          <span>Pilates by Anastasia</span>
+        <a className="brand navBrand" href="#top" aria-label="Pilates by Anastasia — на главную">
+          <span className="brandWord">Pilates</span>
+          <span className="brandBy">by Anastasia</span>
         </a>
         <nav aria-label="Основная навигация">
           <a href="#about">Обо мне</a>
-          <a href="#method">Подход</a>
-          <a href="#classes">Занятия</a>
+          <a href="#method">Мой подход</a>
+          <a href="#classes">Расписание и цены</a>
         </nav>
         <a className="navCta" href="#booking">Записаться</a>
       </header>
@@ -63,14 +73,14 @@ export default function Home() {
       <section className="hero" id="top">
         <div className="heroGlow" />
         <div className="heroCopy">
-          <p className="eyebrow">ПИЛАТЕС ОНЛАЙН · КРАКОВ</p>
-          <h1>Движение, в котором<br />легко быть собой</h1>
+          <p className="eyebrow">ПИЛАТЕС НА МАТЕ · ОНЛАЙН И В КРАКОВЕ</p>
+          <h1>Движение, которое<br />помогает чувствовать<br />себя лучше</h1>
           <p className="heroText">
-            Осознанные занятия пилатесом на мате в Google Meet — с вниманием к вашему телу,
-            уровню и ритму жизни.
+            Плавные, чётко выстроенные занятия пилатесом для тех, кто много времени
+            проводит за компьютером.
           </p>
           <div className="heroActions">
-            <a className="button primary" href="/api/telegram/start">Записаться в Telegram <span>↗</span></a>
+            <a className="button primary" href="#email-booking">Записаться <span>↓</span></a>
             <a className="textLink" href="#method">Узнать о подходе <span>↓</span></a>
           </div>
         </div>
@@ -80,12 +90,10 @@ export default function Home() {
             src="/hero-shoulder-bridge.png"
             alt=""
           />
-          <p className="visualNote">пространство<br />для себя</p>
         </div>
         <div className="heroFoot">
-          <span>● В прямом эфире</span>
           <span>60 минут</span>
-          <span>RU</span>
+          <span>Нужен только коврик</span>
         </div>
       </section>
 
@@ -94,22 +102,21 @@ export default function Home() {
           <div className="portraitShape">
             <img src="/photo_2026-03-17_21-53-58.jpg" alt="Анастасия, инструктор по Mat Pilates, на коврике" />
           </div>
-          <p>Краков · онлайн по всему миру</p>
         </div>
         <div className="aboutCopy">
-          <h2>Привет! Я Настя</h2>
-          <p className="largeText">
-            Я инструктор по Mat Pilates. Сейчас провожу бесплатные онлайн-занятия
-            для друзей и знакомых, чтобы наработать практику.
-          </p>
+          <h2>Обо мне</h2>
+          <div className="aboutStory">
+            <p>Привет, я Настя. Я работаю в IT и много времени провожу за компьютером, поэтому хорошо знаю, как к концу рабочего дня устают шея и поясница. Тело становится замороженным и просит движения.</p>
+            <p>Чтобы бороться с этим состоянием, я пошла на пилатес. И мне настолько понравился эффект, что я решила стать инструктором и делиться методом с другими. Я прошла обучение в школе Balanced Body и теперь веду занятия — онлайн и в Кракове.</p>
+          </div>
           <div className="credential">
             <a href="https://www.pilates.com/pilates-certification/" target="_blank" rel="noreferrer">Balanced Body® ↗</a>
-            <p>Прошла обучение в одной из известных и авторитетных школ пилатеса.</p>
+            <p>Обучение по программе Mat Pilates, 2026</p>
           </div>
           <div className="studyList">
             <p><b>Mat 1</b><span>базовый пилатес на мате</span></p>
-            <p><b>Mat 2</b><span>продвинутый пилатес на мате</span></p>
-            <p><b>Mat 3</b><span>мяч, ролл, резинки и кольцо</span></p>
+            <p><b>Mat 2</b><span>пилатес среднего и продвинутого уровня</span></p>
+            <p><b>Mat 3</b><span>пилатес с малым оборудованием: мяч, кольцо, ролл, фитнес-резинки</span></p>
             <p><b>Movement Principles</b><span>принципы движения и адаптация упражнений</span></p>
           </div>
         </div>
@@ -117,11 +124,11 @@ export default function Home() {
 
       <section className="intro section" id="method">
         <div>
-          <h2>Практика, которая<br />подстраивается под вас</h2>
+          <h2>Мой подход — плавные занятия с понятной структурой</h2>
         </div>
         <p className="largeText">
-          Пилатес помогает лучше чувствовать тело, двигаться свободнее и находить
-          опору — без спешки и сравнения с другими.
+          Упражнения сгруппированы по исходному положению, чтобы занятие проходило
+          последовательно, без лишней суеты и постоянных переходов.
         </p>
       </section>
 

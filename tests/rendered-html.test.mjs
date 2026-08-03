@@ -25,6 +25,46 @@ test("landing page exposes Telegram and email booking paths", async () => {
   assert.match(page, /href="#about"[\s\S]*href="#method"[\s\S]*href="#classes"/);
 });
 
+test("landing header, hero, about copy, and favicon use the Pilates brand", async () => {
+  const [page, css, layout] = await Promise.all([
+    source("app/page.tsx"),
+    source("app/globals.css"),
+    source("app/layout.tsx"),
+  ]);
+  assert.match(page, /Мой подход/);
+  assert.match(page, /Расписание и цены/);
+  assert.match(page, /помогает чувствовать/);
+  assert.match(page, /Нужен только коврик/);
+  assert.match(page, /Я работаю в IT/);
+  assert.match(page, /Обучение по программе Mat Pilates, 2026/);
+  assert.doesNotMatch(page, /Краков · онлайн по всему миру/);
+  assert.match(css, /\.navCta[\s\S]*border-radius: 12px/);
+  assert.match(css, /\.heroFoot span \{ white-space: nowrap/);
+  assert.match(layout, /shoulder-bridge-logo\.png/);
+  assert.doesNotMatch(layout, /favicon\.svg/);
+});
+
+test("editorial header mark and updated approach copy are present", async () => {
+  const [page, css] = await Promise.all([
+    source("app/page.tsx"),
+    source("app/globals.css"),
+  ]);
+  assert.match(page, /className="brandWord">Pilates/);
+  assert.match(page, /className="brandBy">by Anastasia/);
+  assert.match(css, /\.brandWord/);
+  assert.match(css, /\.brandBy::before/);
+  assert.match(page, /Мой подход — плавные занятия с понятной структурой/);
+  assert.match(page, /Упражнения сгруппированы по исходному положению/);
+  assert.match(page, /Под ваш уровень/);
+  assert.match(page, /Внимание к технике/);
+  assert.match(page, /Плавный флоу/);
+  assert.match(page, /<h2>Обо мне<\/h2>/);
+  assert.match(page, /Привет, я Настя/);
+  assert.doesNotMatch(page, /Упражнения сгруппированы по исходному положению,<br \/>/);
+  assert.doesNotMatch(css, /\.benefit h3 \{ text-align: center/);
+  assert.match(css, /\.benefit p \{[^}]*font-size: 16px/);
+});
+
 test("notification providers share the same contract", async () => {
   const [types, gmail, resend, outbox] = await Promise.all([
     source("lib/notifications/types.ts"),

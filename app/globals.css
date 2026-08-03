@@ -41,6 +41,10 @@ summary:focus-visible {
   font-size: 13px;
 }
 .brand { display: inline-flex; align-items: center; gap: 11px; font-weight: 700; letter-spacing: .02em; }
+.navBrand { display: grid; gap: 4px; min-width: 220px; font-weight: 400; letter-spacing: 0; line-height: 1; }
+.brandWord { font-family: Georgia, "Times New Roman", serif; font-size: 32px; letter-spacing: -.055em; }
+.brandBy { display: flex; align-items: center; gap: 10px; font-size: 9px; font-weight: 700; letter-spacing: .27em; text-transform: uppercase; }
+.brandBy::before { content: ""; width: 68px; height: 1px; background: currentColor; opacity: .75; }
 .brandMark {
   display: grid;
   place-items: center;
@@ -66,7 +70,8 @@ summary:focus-visible {
   transition: width .25s ease;
 }
 .nav nav a:hover::after, .textLink:hover::after { width: 100%; }
-.navCta { justify-self: end; padding: 11px 18px; border-radius: 999px; background: var(--forest); color: white; font-weight: 700; box-shadow: 0 8px 18px rgba(52,75,63,.14); }
+.navCta { justify-self: end; min-width: 132px; padding: 13px 18px; border-radius: 12px; background: var(--forest); color: white; font-weight: 600; text-align: center; box-shadow: 0 8px 18px rgba(52,75,63,.14); transition: transform .2s ease, background .2s ease; }
+.navCta:hover { transform: translateY(-2px); background: #2b4035; }
 
 .hero {
   position: relative;
@@ -100,6 +105,7 @@ h1, h2 {
   letter-spacing: -.045em;
 }
 h1 { font-size: clamp(52px, 5.3vw, 84px); }
+.hero h1 { max-width: 720px; font-size: clamp(50px, 4.75vw, 76px); }
 h2 { font-size: clamp(38px, 4vw, 58px); }
 .heroText { max-width: 540px; margin: 26px 0 30px; font-size: clamp(17px, 1.35vw, 20px); line-height: 1.55; color: #4b5a53; }
 .heroActions { display: flex; align-items: center; gap: 30px; }
@@ -110,7 +116,7 @@ h2 { font-size: clamp(38px, 4vw, 58px); }
   min-width: 220px;
   padding: 15px 20px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 12px;
   cursor: pointer;
   transition: transform .2s ease, background .2s ease;
 }
@@ -129,19 +135,18 @@ h2 { font-size: clamp(38px, 4vw, 58px); }
   border-radius: 50% 50% 5% 5%;
   box-shadow: 0 28px 70px rgba(52,75,63,.12);
 }
-.visualNote { position: absolute; right: -10px; bottom: -2%; z-index: 2; padding: 10px 12px; background: rgba(245,240,232,.82); font-family: Georgia, serif; font-style: italic; font-size: 18px; transform: rotate(-5deg); }
 .heroFoot {
   position: absolute;
   bottom: 28px;
   left: 5vw;
-  right: 5vw;
   display: flex;
-  gap: 34px;
+  align-items: center;
+  gap: 28px;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: .15em;
 }
-.heroFoot span:last-child { margin-left: auto; }
+.heroFoot span { white-space: nowrap; }
 
 .section { padding: 92px 7vw; }
 .intro {
@@ -152,6 +157,7 @@ h2 { font-size: clamp(38px, 4vw, 58px); }
   background: var(--cream);
 }
 .largeText { margin: 0; max-width: 650px; font-family: Georgia, serif; font-size: clamp(23px, 2.15vw, 31px); line-height: 1.35; }
+.intro .largeText { max-width: 590px; font-size: clamp(18px, 1.55vw, 24px); }
 .benefits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; padding-top: 0; }
 .benefit { min-height: 340px; padding: 28px; border: 1px solid var(--line); display: flex; flex-direction: column; background: var(--cream); }
 .benefit:first-child { border-radius: 16px 0 0 16px; }
@@ -162,7 +168,7 @@ h2 { font-size: clamp(38px, 4vw, 58px); }
 .benefit:nth-child(2) .lineIcon i { border-radius: 50%; box-shadow: inset 0 0 0 20px var(--paper), inset 0 0 0 21px var(--sage); }
 .benefit:nth-child(3) .lineIcon i { width: 100px; height: 45px; border-radius: 50%; transform: rotate(-15deg); }
 .benefit h3, .priceCard h3 { margin: 0 0 12px; font-family: Georgia, serif; font-size: 27px; font-weight: 400; }
-.benefit p { margin: 0; color: #617069; font-size: 14px; line-height: 1.7; }
+.benefit p { margin: 0; color: #617069; font-size: 16px; line-height: 1.65; }
 
 .about { display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1fr); gap: 8vw; align-items: center; background: #dce2da; }
 .portrait { display: flex; flex-direction: column; justify-content: center; }
@@ -175,9 +181,10 @@ h2 { font-size: clamp(38px, 4vw, 58px); }
   background: linear-gradient(150deg, #b9c6b9, #f0d9c9);
 }
 .portraitShape img { width: 100%; height: 100%; object-fit: cover; object-position: center 54%; }
-.portrait > p { font-size: 11px; letter-spacing: .1em; }
 .aboutCopy { align-self: center; }
-.aboutCopy h2 { margin-bottom: 22px; }
+.aboutCopy h2 { margin-bottom: 20px; }
+.aboutStory { display: grid; gap: 14px; max-width: 650px; color: #415047; font-family: Georgia, "Times New Roman", serif; font-size: clamp(18px, 1.4vw, 21px); line-height: 1.45; }
+.aboutStory p { margin: 0; }
 .credential { border-top: 1px solid rgba(39,53,47,.3); border-bottom: 1px solid rgba(39,53,47,.3); margin-top: 26px; padding: 16px 0; display: grid; grid-template-columns: 185px 1fr; gap: 24px; align-items: start; }
 .credential a { font-family: Georgia, serif; font-style: italic; font-size: 18px; white-space: nowrap; }
 .credential p { margin: 0; font-size: 13px; line-height: 1.55; }
@@ -635,6 +642,10 @@ footer > div > a:not(.brand) { display: block; margin: 10px 0; font-size: 13px; 
 @media (max-width: 580px) {
   .nav { padding: 22px 20px; }
   .navCta { font-size: 11px; }
+  .navBrand { min-width: 0; }
+  .brandWord { font-size: 25px; }
+  .brandBy { font-size: 7px; letter-spacing: .22em; }
+  .brandBy::before { width: 44px; }
   .hero { min-height: 760px; padding: 130px 20px 70px; }
   h1 { font-size: 53px; }
   .heroText { font-size: 16px; }
