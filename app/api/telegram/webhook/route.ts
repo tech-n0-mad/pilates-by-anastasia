@@ -1,7 +1,7 @@
 import { cancelTelegramBooking, createBooking, getTelegramBookings, type TelegramBooking } from "@/lib/bookings";
 import { sendTelegramMessage } from "@/lib/outbox";
 import { getRuntimeEnv } from "@/lib/runtime-env";
-import { buildUpcomingSlots, formatClassDate, type ClassType } from "@/lib/schedule";
+import { buildUpcomingSlots, formatClassDate, getClassTitle, type ClassType } from "@/lib/schedule";
 import { getSessionOverrides } from "@/lib/class-sessions";
 
 export const dynamic = "force-dynamic";
@@ -79,7 +79,7 @@ async function sendMyBookings(env: ReturnType<typeof getRuntimeEnv>, chatId: str
     await sendTelegramMessage(
       env,
       chatId,
-      `${booking.classType === "beginner" ? "Мягкий старт" : "Всё тело"}\n${formatClassDate(booking.classDate)} · ${booking.classTime} (Краков)`,
+      `${getClassTitle(booking.classType)}\n${formatClassDate(booking.classDate)} · ${booking.classTime} (Краков)`,
       bookingKeyboard(booking),
     );
   }
@@ -160,7 +160,7 @@ export async function POST(request: Request): Promise<Response> {
     await sendTelegramMessage(
       env,
       String(chatId),
-      `Запись подтверждена 🌿\n\n${booking.classType === "beginner" ? "Мягкий старт" : "Всё тело"}\n${formatClassDate(booking.classDate)} · ${booking.classTime} (Europe/Warsaw)${booking.meetUrl ? `\nGoogle Meet: ${booking.meetUrl}` : ""}`,
+      `Запись подтверждена 🌿\n\n${getClassTitle(booking.classType)}\n${formatClassDate(booking.classDate)} · ${booking.classTime} (Europe/Warsaw)${booking.meetUrl ? `\nGoogle Meet: ${booking.meetUrl}` : ""}`,
       bookingKeyboard(booking),
     );
     return Response.json({ ok: true });

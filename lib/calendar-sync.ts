@@ -2,6 +2,7 @@ import { createCalendarProvider, type CalendarEvent } from "@/lib/calendar";
 import { isCalendarConfigured, requireDb, type RuntimeEnv } from "@/lib/runtime-env";
 import {
   buildUpcomingSlots,
+  getClassTitle,
   getSessionId,
   type ClassType,
   type ScheduleSlot,
@@ -31,8 +32,8 @@ function slotFromRow(row: CalendarSessionRow): ScheduleSlot {
     day: row.class_type === "beginner" ? "ВТ" : "СБ",
     time: row.class_time,
     classType: row.class_type,
-    level: row.class_type === "beginner" ? "Для начинающих" : "Для продолжающих",
-    title: row.class_type === "beginner" ? "Мягкий старт" : "Всё тело",
+    level: "Для всех уровней",
+    title: getClassTitle(row.class_type),
   };
 }
 

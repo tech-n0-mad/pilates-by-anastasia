@@ -32,17 +32,17 @@ const benefits = [
 
 const classes = [
   {
-    name: "Мягкий старт",
+    name: "Здоровая спина",
     price: "Вторник · 19:00",
     note: "по времени Кракова · 60 минут",
-    features: ["Для начинающих", "Акцент на осанку", "Подойдёт тем, кто много работает за компьютером"],
+    features: ["Для всех уровней", "Акцент на силу и мобильность спины", "Идеально для тех, кто много работает за компьютером"],
     featured: true,
   },
   {
-    name: "Всё тело",
+    name: "Все тело",
     price: "Суббота · 09:00",
     note: "по времени Кракова · 60 минут",
-    features: ["Для продолжающих", "Подходит после йоги или силовых тренировок", "Более интенсивная практика для всего тела"],
+    features: ["Для всех уровней", "Развитие силы", "Более интенсивная практика для тех, кто уже занимался йогой или в зале"],
   },
 ];
 
@@ -64,7 +64,7 @@ export default function Home() {
         </a>
         <nav aria-label="Основная навигация">
           <a href="#about">Обо мне</a>
-          <a href="#method">Мой подход</a>
+          <a href="#method">Подход</a>
           <a href="#classes">Расписание и цены</a>
         </nav>
         <a className="navCta" href="#booking">Записаться</a>
@@ -73,7 +73,7 @@ export default function Home() {
       <section className="hero" id="top">
         <div className="heroGlow" />
         <div className="heroCopy">
-          <p className="eyebrow">ПИЛАТЕС НА МАТЕ · ОНЛАЙН И В КРАКОВЕ</p>
+          <p className="eyebrow">ПИЛАТЕС НА МАТЕ · ОНЛАЙН</p>
           <h1>Движение, которое<br />помогает чувствовать<br />себя лучше</h1>
           <p className="heroText">
             Плавные, чётко выстроенные занятия пилатесом для тех, кто много времени
@@ -91,10 +91,6 @@ export default function Home() {
             alt=""
           />
         </div>
-        <div className="heroFoot">
-          <span>60 минут</span>
-          <span>Нужен только коврик</span>
-        </div>
       </section>
 
       <section className="about section" id="about">
@@ -107,7 +103,7 @@ export default function Home() {
           <h2>Обо мне</h2>
           <div className="aboutStory">
             <p>Привет, я Настя. Я работаю в IT и много времени провожу за компьютером, поэтому хорошо знаю, как к концу рабочего дня устают шея и поясница. Тело становится замороженным и просит движения.</p>
-            <p>Чтобы бороться с этим состоянием, я пошла на пилатес. И мне настолько понравился эффект, что я решила стать инструктором и делиться методом с другими. Я прошла обучение в школе Balanced Body и теперь веду занятия — онлайн и в Кракове.</p>
+            <p>Чтобы бороться с этим состоянием, я пошла на пилатес. И мне настолько понравился эффект, что я решила стать инструктором и делиться методом с другими.</p>
           </div>
           <div className="credential">
             <a href="https://www.pilates.com/pilates-certification/" target="_blank" rel="noreferrer">Balanced Body® ↗</a>
@@ -144,9 +140,12 @@ export default function Home() {
       </section>
 
       <section className="classes section" id="classes">
-        <div className="sectionHeading">
-          <h2>Два уровня практики</h2>
-          <p>Пока занятия бесплатные. Всё, что понадобится, — коврик, Google Meet и один свободный час.</p>
+        <div className="classesLead">
+          <div className="sectionHeading scheduleInfo">
+            <h2>Расписание и цены</h2>
+            <p>Занятия проходят два раза в неделю: по вторникам и субботам. Участие бесплатное — нужен только коврик, Google Meet и час свободного времени.</p>
+            <p className="supportCopy">Если занятия вам нравятся, вы можете поддержать меня и угостить кофе через Buy Me a Coffee. <a className="textLink supportButton" href="https://buymeacoffee.com/pilates_by_anastasia" target="_blank" rel="noreferrer">Угостить кофе <span>↗</span></a></p>
+          </div>
         </div>
         <div className="priceGrid">
           {classes.map((item) => (
@@ -157,7 +156,7 @@ export default function Home() {
               <ul>
                 {item.features.map((feature) => <li key={feature}>✓ {feature}</li>)}
               </ul>
-              <a href="#booking">Записаться бесплатно <span>→</span></a>
+              <a href="#booking">Записаться <span>→</span></a>
             </article>
           ))}
         </div>
@@ -170,13 +169,18 @@ export default function Home() {
           <a className="brand" href="#top"><BrandMark /><span>Pilates by Anastasia</span></a>
           <p>Мягкая сила.<br />Осознанное движение.</p>
         </div>
-        <div className="footerActions">
-          <p className="eyebrow">ЗАПИСЬ НА ЗАНЯТИЕ</p>
-          <a href="/api/telegram/start">Через Telegram ↗</a>
-          <a href="#email-booking">Через email ↓</a>
-          <a href="/privacy">Данные и конфиденциальность</a>
+        <div className="footerLinks">
+          <div>
+            <h4>Запись на занятия</h4>
+            <a href="#email-booking">На сайте</a>
+            <a href="/api/telegram/start">В Telegram ↗</a>
+          </div>
+          <div>
+            <h4>Полезные ссылки</h4>
+            <a href="https://buymeacoffee.com/pilates_by_anastasia" target="_blank" rel="noreferrer">Угостить инструктора кофе ↗</a>
+            <a href="/privacy">Политика конфиденциальности</a>
+          </div>
         </div>
-        <p className="copyright">© 2026 Pilates by Anastasia · Учебная версия</p>
       </footer>
     </main>
   );

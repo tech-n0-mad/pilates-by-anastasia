@@ -17,12 +17,23 @@ test("landing page exposes Telegram and email booking paths", async () => {
   const content = `${page}\n${booking}\n${layout}`;
   assert.match(content, /Google Meet/);
   assert.match(content, /Записаться в Telegram/);
-  assert.match(content, /Записаться по email/);
+  assert.match(content, /Запишитесь прямо на сайте или через бота в Telegram\.\s+Ссылка/);
   assert.match(content, /Europe\/Warsaw/);
-  assert.match(content, /обработку имени и email/);
+  assert.match(content, /обработку имени и электронной почты/);
+  assert.match(booking, /placeholder="Как к вам обращаться"/);
+  assert.match(booking, /placeholder="На этот адрес придет ссылка на занятие"/);
   assert.doesNotMatch(content, /Zoom|демо-форма|hello@example\.com/i);
   assert.doesNotMatch(booking, /Часовой пояс: Europe\/Warsaw/);
   assert.match(page, /href="#about"[\s\S]*href="#method"[\s\S]*href="#classes"/);
+  assert.match(page, /Расписание и цены/);
+  assert.match(page, /ПИЛАТЕС НА МАТЕ · ОНЛАЙН/);
+  assert.doesNotMatch(page, /ОНЛАЙН И В КРАКОВЕ/);
+  assert.match(page, /buymeacoffee\.com\/pilates_by_anastasia/);
+  assert.match(page, /Если занятия вам нравятся, вы можете поддержать меня и угостить кофе через Buy Me a Coffee\./);
+  assert.doesNotMatch(page, /coffee-pilates-support-transparent\.png/);
+  assert.match(page, /className="classesLead"/);
+  assert.match(page, /Мягкая сила/);
+  assert.match(page, /Политика конфиденциальности/);
 });
 
 test("landing header, hero, about copy, and favicon use the Pilates brand", async () => {
@@ -31,15 +42,19 @@ test("landing header, hero, about copy, and favicon use the Pilates brand", asyn
     source("app/globals.css"),
     source("app/layout.tsx"),
   ]);
-  assert.match(page, /Мой подход/);
+  assert.match(page, />Подход<\/a>/);
   assert.match(page, /Расписание и цены/);
   assert.match(page, /помогает чувствовать/);
-  assert.match(page, /Нужен только коврик/);
+  assert.doesNotMatch(page, /className="heroFoot"/);
   assert.match(page, /Я работаю в IT/);
   assert.match(page, /Обучение по программе Mat Pilates, 2026/);
   assert.doesNotMatch(page, /Краков · онлайн по всему миру/);
   assert.match(css, /\.navCta[\s\S]*border-radius: 12px/);
-  assert.match(css, /\.heroFoot span \{ white-space: nowrap/);
+  assert.match(css, /\.nav \{[\s\S]*position: fixed/);
+  assert.match(css, /\.nav nav a \{ font-size: 14px/);
+  assert.match(css, /\.navCta[^}]*font-size: 14px/);
+  assert.match(css, /\.heroActions \.textLink \{ font-size: 16px/);
+  assert.match(css, /\.supportButton[^}]*color: var\(--ink\); font-size: inherit/);
   assert.match(layout, /shoulder-bridge-logo\.png/);
   assert.doesNotMatch(layout, /favicon\.svg/);
 });
@@ -60,9 +75,12 @@ test("editorial header mark and updated approach copy are present", async () => 
   assert.match(page, /Плавный флоу/);
   assert.match(page, /<h2>Обо мне<\/h2>/);
   assert.match(page, /Привет, я Настя/);
+  assert.doesNotMatch(page, /теперь веду занятия — онлайн и в Кракове/);
   assert.doesNotMatch(page, /Упражнения сгруппированы по исходному положению,<br \/>/);
   assert.doesNotMatch(css, /\.benefit h3 \{ text-align: center/);
   assert.match(css, /\.benefit p \{[^}]*font-size: 16px/);
+  assert.match(page, /Здоровая спина/);
+  assert.match(page, /Все тело/);
 });
 
 test("notification providers share the same contract", async () => {

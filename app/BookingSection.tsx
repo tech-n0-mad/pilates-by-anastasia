@@ -13,6 +13,10 @@ const selectedDateFormatter = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "UTC",
 });
 
+function capitalise(value: string): string {
+  return value.slice(0, 1).toUpperCase() + value.slice(1);
+}
+
 function asDate(value: string): Date {
   return new Date(`${value}T12:00:00Z`);
 }
@@ -45,8 +49,8 @@ export default function BookingSection() {
   const rangeLabel =
     rangeStart && rangeEnd
       ? rangeStart.getUTCMonth() === rangeEnd.getUTCMonth()
-        ? `${rangeStart.getUTCDate()}–${rangeEnd.getUTCDate()} ${monthFormatter.format(rangeEnd)}`
-        : `${rangeStart.getUTCDate()} ${monthFormatter.format(rangeStart)} — ${rangeEnd.getUTCDate()} ${monthFormatter.format(rangeEnd)}`
+        ? `${capitalise(monthFormatter.format(rangeEnd))}, ${rangeStart.getUTCDate()}–${rangeEnd.getUTCDate()}`
+        : `${capitalise(monthFormatter.format(rangeStart))} ${rangeStart.getUTCDate()} — ${capitalise(monthFormatter.format(rangeEnd))} ${rangeEnd.getUTCDate()}`
       : "Ближайшие 30 дней";
 
   useEffect(() => {
@@ -173,10 +177,10 @@ export default function BookingSection() {
   return (
     <section className="booking section" id="booking">
       <div className="bookingIntro">
-        <h2>Найдите время<br />для себя</h2>
+        <h2>Выберите удобное время</h2>
         <p>
-          Запишитесь через Telegram или оставьте email. Подтверждение и ссылка
-          Google Meet придут автоматически.
+          Запишитесь прямо на сайте или через бота в Telegram. Ссылка на встречу
+          придёт автоматически.
         </p>
         <div className="bookingActions">
           <a className="button telegramButton" href="/api/telegram/start">
@@ -257,18 +261,18 @@ export default function BookingSection() {
               name="name"
               minLength={2}
               maxLength={100}
-              placeholder="Как к вам обращаться?"
+              placeholder="Как к вам обращаться"
             />
           </label>
           <label>
-            <span>Email</span>
+            <span>Адрес электронной почты</span>
             <input
               required
               autoComplete="email"
               type="email"
               name="email"
               maxLength={254}
-              placeholder="Для подтверждения записи"
+              placeholder="На этот адрес придет ссылка на занятие"
             />
           </label>
           <label className="honeypot" aria-hidden="true">
@@ -278,13 +282,13 @@ export default function BookingSection() {
           <label className="consent">
             <input required type="checkbox" name="consent" value="yes" />
             <span>
-              Я согласен(-на) на обработку имени и email для организации занятия
-              и получения связанных с ним уведомлений.
+              Соглашаюсь на обработку имени и электронной почты для организации занятия
+              и связанных с ним уведомлений.
             </span>
           </label>
           {turnstileSiteKey && <div className="turnstile" ref={turnstileContainer} />}
           <button className="button dark" type="submit" disabled={state.status === "sending"}>
-            {state.status === "sending" ? "Записываем…" : "Записаться по email"} <span>↗</span>
+            {state.status === "sending" ? "Записываем…" : "Записаться"} <span>↗</span>
           </button>
           {state.status === "success" && (
             <p className="success" role="status">{state.message}</p>

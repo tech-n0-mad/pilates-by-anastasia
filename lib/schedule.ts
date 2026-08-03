@@ -20,16 +20,16 @@ const SLOT_CONFIG: Record<ClassType, Omit<ScheduleSlot, "date"> & { weekday: num
     day: "ВТ",
     time: "19:00",
     classType: "beginner",
-    level: "Для начинающих",
-    title: "Мягкий старт",
+    level: "Для всех уровней",
+    title: "Здоровая спина",
   },
   experienced: {
     weekday: 6,
     day: "СБ",
     time: "09:00",
     classType: "experienced",
-    level: "Для продолжающих",
-    title: "Всё тело",
+    level: "Для всех уровней",
+    title: "Все тело",
   },
 };
 
