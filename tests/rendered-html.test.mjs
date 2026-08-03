@@ -42,7 +42,8 @@ test("notification providers share the same contract", async () => {
     assert.match(resend, new RegExp(operation));
   }
   assert.match(outbox, /status IN \('pending', 'failed'\)/);
-  assert.match(outbox, /enqueueTomorrowReminders/);
+  assert.match(outbox, /enqueueUpcomingReminders/);
+  assert.match(outbox, /reminder-\$\{booking\.id\}/);
   assert.match(outbox, /admin_cancellation/);
 });
 
@@ -80,4 +81,24 @@ test("admin tools stay protected and expose booking operations", async () => {
   assert.match(telegram, /getWebhookInfo/);
   assert.match(telegram, /setWebhook/);
   assert.match(telegram, /drop_pending_updates: false/);
+});
+
+test("reminders have protected automatic and manual triggers", async () => {
+  const [cronRoute, adminRoute, workflow, adminPage] = await Promise.all([
+    source("app/api/cron/reminders/route.ts"),
+    source("app/api/admin/bookings/remind/route.ts"),
+    source(".github/workflows/send-reminders.yml"),
+    source("app/admin/page.tsx"),
+  ]);
+  assert.match(cronRoute, /CRON_SECRET/);
+  assert.match(cronRoute, /authorization/);
+  assert.match(cronRoute, /enqueueUpcomingReminders/);
+  assert.match(adminRoute, /getAuthorizedAdmin/);
+  assert.match(adminRoute, /enqueueManualReminder/);
+  assert.match(workflow, /cron: "0 19 \* \* 1"/);
+  assert.match(workflow, /cron: "0 9 \* \* 5"/);
+  assert.match(workflow, /timezone: "Europe\/Warsaw"/);
+  assert.match(workflow, /REMINDER_CRON_SECRET/);
+  assert.match(adminPage, /Отправить сейчас/);
+  assert.match(adminPage, /Напоминание/);
 });

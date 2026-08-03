@@ -1,7 +1,7 @@
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
-import { enqueueTomorrowReminders, processOutbox } from "../lib/outbox";
+import { enqueueUpcomingReminders, processOutbox } from "../lib/outbox";
 import type { RuntimeEnv } from "../lib/runtime-env";
 
 interface Env extends RuntimeEnv {
@@ -55,7 +55,7 @@ const worker = {
     ctx: ExecutionContext,
   ): Promise<void> {
     ctx.waitUntil(
-      enqueueTomorrowReminders(env).then(() => processOutbox(env, 50)),
+      enqueueUpcomingReminders(env).then(() => processOutbox(env, 50)),
     );
   },
 };

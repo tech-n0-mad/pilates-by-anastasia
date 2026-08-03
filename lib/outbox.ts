@@ -14,6 +14,18 @@ type OutboxRow = {
   attempts: number;
 };
 
+type ReminderBookingRow = {
+  id: string;
+  source: "email" | "telegram";
+  attendee_name: string;
+  attendee_email: string | null;
+  telegram_chat_id: string | null;
+  class_date: string;
+  class_type: "beginner" | "experienced";
+  class_time: string;
+  status: "booked" | "cancelled";
+};
+
 async function sendEmail(
   env: RuntimeEnv,
   row: OutboxRow,
@@ -160,81 +172,136 @@ export async function processOutbox(env: RuntimeEnv, limit = 10): Promise<number
   return sent;
 }
 
-function warsawIsoDate(now: Date, offsetDays: number): string {
+function warsawDateTime(now: Date): { date: string; time: string } {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Warsaw",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
   }).formatToParts(now);
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  const date = new Date(
-    Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day)),
-  );
+  return {
+    date: `${values.year}-${values.month}-${values.day}`,
+    time: `${values.hour}:${values.minute}`,
+  };
+}
+
+function addIsoDays(value: string, offsetDays: number): string {
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
   date.setUTCDate(date.getUTCDate() + offsetDays);
   return date.toISOString().slice(0, 10);
 }
 
-export async function enqueueTomorrowReminders(env: RuntimeEnv): Promise<number> {
+function reminderRecipient(booking: ReminderBookingRow): string | null {
+  return booking.source === "email"
+    ? booking.attendee_email
+    : booking.telegram_chat_id;
+}
+
+function reminderPayload(
+  env: RuntimeEnv,
+  booking: ReminderBookingRow,
+): BookingNotification {
+  return {
+    bookingId: booking.id,
+    name: booking.attendee_name,
+    email: booking.attendee_email ?? undefined,
+    source: booking.source,
+    classDate: booking.class_date,
+    classType: booking.class_type,
+    classTime: booking.class_time,
+    timezone: "Europe/Warsaw",
+    meetUrl:
+      booking.class_type === "beginner"
+        ? env.MEET_TUESDAY_URL
+        : env.MEET_SATURDAY_URL,
+  };
+}
+
+async function insertReminder(
+  env: RuntimeEnv,
+  booking: ReminderBookingRow,
+  reminderId: string,
+): Promise<boolean> {
+  const recipient = reminderRecipient(booking);
+  if (!recipient) return false;
+  const now = Date.now();
+  const result = await requireDb(env)
+    .prepare(
+      `INSERT OR IGNORE INTO notification_outbox (
+        id, booking_id, channel, recipient, template, payload,
+        status, attempts, next_attempt_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, 'booking_reminder', ?, 'pending', 0, ?, ?, ?)`,
+    )
+    .bind(
+      reminderId,
+      booking.id,
+      booking.source,
+      recipient,
+      JSON.stringify(reminderPayload(env, booking)),
+      now,
+      now,
+      now,
+    )
+    .run();
+  return Boolean(result.meta.changes);
+}
+
+export async function enqueueUpcomingReminders(
+  env: RuntimeEnv,
+  now = new Date(),
+): Promise<number> {
   if (!env.DB) return 0;
   const db = requireDb(env);
-  const tomorrow = warsawIsoDate(new Date(), 1);
+  const warsawNow = warsawDateTime(now);
+  const tomorrow = addIsoDays(warsawNow.date, 1);
   const rows = await db
     .prepare(
       `SELECT id, source, attendee_name, attendee_email, telegram_chat_id,
-       class_date, class_type, class_time
-       FROM bookings WHERE status = 'booked' AND class_date = ?`,
+       class_date, class_type, class_time, status
+       FROM bookings
+       WHERE status = 'booked' AND class_date IN (?, ?)`,
     )
-    .bind(tomorrow)
-    .all<{
-      id: string;
-      source: "email" | "telegram";
-      attendee_name: string;
-      attendee_email: string | null;
-      telegram_chat_id: string | null;
-      class_date: string;
-      class_type: "beginner" | "experienced";
-      class_time: string;
-    }>();
+    .bind(warsawNow.date, tomorrow)
+    .all<ReminderBookingRow>();
 
-  const now = Date.now();
   let queued = 0;
   for (const booking of rows.results) {
-    const recipient =
-      booking.source === "email" ? booking.attendee_email : booking.telegram_chat_id;
-    if (!recipient) continue;
-    const meetUrl =
-      booking.class_type === "beginner" ? env.MEET_TUESDAY_URL : env.MEET_SATURDAY_URL;
-    const payload: BookingNotification = {
-      bookingId: booking.id,
-      name: booking.attendee_name,
-      email: booking.attendee_email ?? undefined,
-      source: booking.source,
-      classDate: booking.class_date,
-      classType: booking.class_type,
-      classTime: booking.class_time,
-      timezone: "Europe/Warsaw",
-      meetUrl,
-    };
-    const result = await db
-      .prepare(
-        `INSERT OR IGNORE INTO notification_outbox (
-          id, booking_id, channel, recipient, template, payload,
-          status, attempts, next_attempt_at, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, 'booking_reminder', ?, 'pending', 0, ?, ?, ?)`,
-      )
-      .bind(
-        `reminder-${booking.id}`,
-        booking.id,
-        booking.source,
-        recipient,
-        JSON.stringify(payload),
-        now,
-        now,
-        now,
-      )
-      .run();
-    queued += result.meta.changes ?? 0;
+    const withinWindow =
+      (booking.class_date === warsawNow.date &&
+        booking.class_time > warsawNow.time) ||
+      (booking.class_date === tomorrow &&
+        booking.class_time <= warsawNow.time);
+    if (!withinWindow) continue;
+    if (await insertReminder(env, booking, `reminder-${booking.id}`)) queued += 1;
   }
   return queued;
+}
+
+export async function enqueueManualReminder(
+  env: RuntimeEnv,
+  bookingId: string,
+): Promise<"queued" | "invalid" | "cancelled" | "missing_recipient"> {
+  const booking = await requireDb(env)
+    .prepare(
+      `SELECT id, source, attendee_name, attendee_email, telegram_chat_id,
+       class_date, class_type, class_time, status
+       FROM bookings WHERE id = ?`,
+    )
+    .bind(bookingId)
+    .first<ReminderBookingRow>();
+  if (!booking) return "invalid";
+  if (booking.status === "cancelled") return "cancelled";
+  if (!reminderRecipient(booking)) return "missing_recipient";
+
+  await insertReminder(
+    env,
+    booking,
+    `manual-reminder-${booking.id}-${crypto.randomUUID()}`,
+  );
+  return "queued";
 }

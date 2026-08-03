@@ -1,0 +1,32 @@
+name: Send booking reminders
+
+on:
+  schedule:
+    - cron: "0 19 * * 1"
+      timezone: "Europe/Warsaw"
+    - cron: "0 9 * * 5"
+      timezone: "Europe/Warsaw"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: booking-reminders
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Trigger reminder processing
+        env:
+          REMINDER_CRON_SECRET: ${{ secrets.REMINDER_CRON_SECRET }}
+          REMINDER_ENDPOINT_URL: ${{ vars.REMINDER_ENDPOINT_URL || 'https://pilates-by-anastasia.egorpryimak.chatgpt.site/api/cron/reminders' }}
+        run: |
+          test -n "$REMINDER_CRON_SECRET"
+          test -n "$REMINDER_ENDPOINT_URL"
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer $REMINDER_CRON_SECRET" \
+            "$REMINDER_ENDPOINT_URL"

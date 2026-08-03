@@ -22,6 +22,7 @@ type BookingRow = {
 type DeliveryRow = {
   booking_id: string;
   channel: "email" | "telegram";
+  template: string;
   status: "pending" | "processing" | "sent" | "failed";
   count: number;
 };
@@ -72,12 +73,31 @@ function deliveryStates(rows: DeliveryRow[]) {
   });
 }
 
+function reminderState(rows: DeliveryRow[]) {
+  const reminders = rows.filter((row) => row.template === "booking_reminder");
+  const count = (status: DeliveryRow["status"]) =>
+    reminders
+      .filter((row) => row.status === status)
+      .reduce((sum, row) => sum + Number(row.count), 0);
+  const sent = count("sent");
+  const failed = count("failed");
+  const pending = count("pending") + count("processing");
+  if (failed > 0) return { text: `Ошибка: ${failed}`, tone: "failed" };
+  if (pending > 0) return { text: `В очереди: ${pending}`, tone: "pending" };
+  if (sent > 0) return { text: sent > 1 ? `Отправлено: ${sent}` : "Отправлено", tone: "sent" };
+  return { text: "Не отправлялось", tone: "empty" };
+}
+
 function actionMessage(action?: string): string | null {
   if (action === "cancelled") {
     return "Запись отменена. Уведомления участнику и администратору отправлены.";
   }
   if (action === "already_cancelled") return "Эта запись уже была отменена.";
   if (action === "retried") return "Повторная отправка выполнена.";
+  if (action === "reminder_queued") return "Напоминание отправлено участнику.";
+  if (action === "reminder_unavailable") {
+    return "Напоминание нельзя отправить для этой записи.";
+  }
   return null;
 }
 
@@ -105,9 +125,9 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
        FROM bookings ORDER BY class_date ASC, class_time ASC, created_at DESC LIMIT 300`,
     ).all<BookingRow>(),
     runtimeEnv.DB.prepare(
-      `SELECT booking_id, channel, status, COUNT(*) AS count
+      `SELECT booking_id, channel, template, status, COUNT(*) AS count
        FROM notification_outbox WHERE booking_id IS NOT NULL
-       GROUP BY booking_id, channel, status`,
+       GROUP BY booking_id, channel, template, status`,
     ).all<DeliveryRow>(),
     getTelegramWebhookStatus(runtimeEnv),
   ]);
@@ -313,7 +333,9 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
             </thead>
             <tbody>
               {visibleBookings.map((booking) => {
-                const states = deliveryStates(deliveryByBooking.get(booking.id) ?? []);
+                const bookingDeliveries = deliveryByBooking.get(booking.id) ?? [];
+                const states = deliveryStates(bookingDeliveries);
+                const reminder = reminderState(bookingDeliveries);
                 const hasFailed = states.some((state) => state.tone === "failed");
                 const isPast = booking.status === "booked" && booking.class_date < today;
                 const canCancel = booking.status === "booked" && !isPast;
@@ -356,6 +378,18 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
                     </td>
                     <td>
                       <div className="adminRowActions">
+                        <span className={`reminderState ${reminder.tone}`}>
+                          <b>Напоминание</b>
+                          <small>{reminder.text}</small>
+                        </span>
+                        {canCancel && (
+                          <form action="/api/admin/bookings/remind" method="post">
+                            <input type="hidden" name="booking_id" value={booking.id} />
+                            <button className="adminTextButton" type="submit">
+                              Отправить сейчас
+                            </button>
+                          </form>
+                        )}
                         {hasFailed && (
                           <form action="/api/admin/bookings/retry" method="post">
                             <input type="hidden" name="booking_id" value={booking.id} />

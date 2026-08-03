@@ -19,6 +19,7 @@ export interface RuntimeEnv {
   RESEND_API_KEY?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
+  CRON_SECRET?: string;
   CANCEL_TOKEN_SECRET?: string;
 }
 
