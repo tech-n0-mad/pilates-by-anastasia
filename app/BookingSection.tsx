@@ -132,18 +132,16 @@ export default function BookingSection() {
   return (
     <section className="booking section" id="booking">
       <div className="bookingIntro">
-        <p className="eyebrow">БЛИЖАЙШИЕ ЗАНЯТИЯ</p>
         <h2>Найдите время<br />для себя</h2>
         <p>
           Запишитесь через Telegram или оставьте email. Подтверждение и ссылка
           Google Meet придут автоматически.
         </p>
-        <a className="button telegramButton" href="/api/telegram/start">
-          Записаться в Telegram <span>↗</span>
-        </a>
-        <a className="emailAlternative" href="#email-booking">
-          Или записаться без Telegram
-        </a>
+        <div className="bookingActions">
+          <a className="button telegramButton" href="/api/telegram/start">
+            Записаться в Telegram <span>↗</span>
+          </a>
+        </div>
       </div>
 
       <div className="calendar" id="email-booking">

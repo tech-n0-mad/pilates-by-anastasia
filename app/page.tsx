@@ -97,7 +97,6 @@ export default function Home() {
           <p>Краков · онлайн по всему миру</p>
         </div>
         <div className="aboutCopy">
-          <p className="eyebrow">ВАШ ИНСТРУКТОР</p>
           <h2>Привет! Я Настя</h2>
           <p className="largeText">
             Я инструктор по Mat Pilates. Сейчас провожу бесплатные онлайн-занятия
@@ -118,7 +117,6 @@ export default function Home() {
 
       <section className="intro section" id="method">
         <div>
-          <p className="eyebrow">НЕ ПРО «ИДЕАЛЬНО»</p>
           <h2>Практика, которая<br />подстраивается под вас</h2>
         </div>
         <p className="largeText">
@@ -140,7 +138,6 @@ export default function Home() {
 
       <section className="classes section" id="classes">
         <div className="sectionHeading">
-          <p className="eyebrow">ГРУППОВЫЕ ЗАНЯТИЯ</p>
           <h2>Два уровня практики</h2>
           <p>Пока занятия бесплатные. Всё, что понадобится, — коврик, Google Meet и один свободный час.</p>
         </div>
@@ -166,17 +163,10 @@ export default function Home() {
           <a className="brand" href="#top"><BrandMark /><span>Pilates by Anastasia</span></a>
           <p>Мягкая сила.<br />Осознанное движение.</p>
         </div>
-        <div>
-          <h4>Навигация</h4>
-          <a href="#method">Подход</a>
-          <a href="#classes">Занятия и цены</a>
-          <a href="#booking">Расписание</a>
-        </div>
-        <div>
-          <h4>Связаться</h4>
-          <a href="#email-booking">Email-запись</a>
-          <a href="/api/telegram/start">Telegram</a>
-          <a href="#booking">Instagram</a>
+        <div className="footerActions">
+          <p className="eyebrow">ЗАПИСЬ НА ЗАНЯТИЕ</p>
+          <a href="/api/telegram/start">Через Telegram ↗</a>
+          <a href="#email-booking">Через email ↓</a>
         </div>
         <p className="copyright">© 2026 Pilates by Anastasia · Учебная версия</p>
       </footer>
