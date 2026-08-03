@@ -1,91 +1,83 @@
 import assert from "node:assert/strict";
-import { access, readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const developmentPreviewMeta =
-  /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
-const templateRoot = new URL("../", import.meta.url);
-const previewRoot = new URL("../app/_sites-preview/", import.meta.url);
+const root = new URL("../", import.meta.url);
 
-async function render() {
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}`);
-  const { default: worker } = await import(workerUrl.href);
-
-  return worker.fetch(
-    new Request("http://localhost/", {
-      headers: { accept: "text/html" },
-    }),
-    {
-      ASSETS: {
-        fetch: async () => new Response("Not found", { status: 404 }),
-      },
-    },
-    {
-      waitUntil() {},
-      passThroughOnException() {},
-    },
-  );
+async function source(path) {
+  return readFile(new URL(path, root), "utf8");
 }
 
-test("server-renders the starter loading skeleton", async () => {
-  const response = await render();
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
-
-  const html = await response.text();
-  assert.match(html, developmentPreviewMeta);
-  assert.match(html, /<title>Your site is taking shape<\/title>/i);
-  assert.match(html, /Building your site/);
-  assert.match(html, /Your site is taking shape/);
-  assert.match(
-    html,
-    /Your first version will appear here automatically when it’s ready\./,
-  );
-  assert.doesNotMatch(html, /Codex/);
-  assert.match(html, /react-loading-skeleton/);
-  assert.match(html, /role="status"/);
+test("landing page exposes Telegram and email booking paths", async () => {
+  const [page, booking, layout] = await Promise.all([
+    source("app/page.tsx"),
+    source("app/BookingSection.tsx"),
+    source("app/layout.tsx"),
+  ]);
+  const content = `${page}\n${booking}\n${layout}`;
+  assert.match(content, /Google Meet/);
+  assert.match(content, /Записаться в Telegram/);
+  assert.match(content, /Записаться по email/);
+  assert.match(content, /Europe\/Warsaw/);
+  assert.match(content, /обработку имени и email/);
+  assert.doesNotMatch(content, /Zoom|демо-форма|hello@example\.com/i);
 });
 
-test("keeps the loading skeleton scoped and disposable", async () => {
-  const [preview, css, page, layout, packageJson, files] = await Promise.all([
-    readFile(new URL("SkeletonPreview.tsx", previewRoot), "utf8"),
-    readFile(new URL("preview.css", previewRoot), "utf8"),
-    readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../package.json", import.meta.url), "utf8"),
-    readdir(previewRoot),
+test("notification providers share the same contract", async () => {
+  const [types, gmail, resend, outbox] = await Promise.all([
+    source("lib/notifications/types.ts"),
+    source("lib/notifications/gmail.ts"),
+    source("lib/notifications/resend.ts"),
+    source("lib/outbox.ts"),
   ]);
+  for (const operation of [
+    "sendBookingConfirmation",
+    "sendReminder",
+    "sendCancellation",
+    "sendAdminBooking",
+    "sendAdminCancellation",
+  ]) {
+    assert.match(types, new RegExp(operation));
+    assert.match(gmail, new RegExp(operation));
+    assert.match(resend, new RegExp(operation));
+  }
+  assert.match(outbox, /status IN \('pending', 'failed'\)/);
+  assert.match(outbox, /enqueueTomorrowReminders/);
+  assert.match(outbox, /admin_cancellation/);
+});
 
-  assert.deepEqual(files.sort(), ["SkeletonPreview.tsx", "preview.css"]);
-  assert.match(preview, /from "react-loading-skeleton"/);
-  assert.match(preview, /baseColor="#eceae7"/);
-  assert.match(preview, /highlightColor="#f9f8f6"/);
-  assert.match(preview, /duration=\{2\.8\}/);
-  assert.match(preview, /sites-skeleton-search-placeholder/);
-  assert.match(packageJson, /"react-loading-skeleton": "3\.5\.0"/);
+test("cancellation is signed and only mutates through POST", async () => {
+  const [security, page, route] = await Promise.all([
+    source("lib/security.ts"),
+    source("app/booking/cancel/page.tsx"),
+    source("app/api/bookings/cancel/route.ts"),
+  ]);
+  assert.match(security, /HMAC/);
+  assert.match(security, /\[A-Za-z0-9_-\]\{40\}/);
+  assert.match(page, /method="post"/);
+  assert.doesNotMatch(page, /cancelBooking/);
+  assert.match(route, /export async function POST/);
+  assert.match(route, /verifyCancellationToken/);
+});
 
-  const shellIndex = preview.indexOf('className="sites-skeleton-shell"');
-  const statusIndex = preview.indexOf('className="sites-skeleton-status"');
-  assert.ok(shellIndex >= 0 && statusIndex > shellIndex);
-  assert.match(css, /position:\s*fixed/);
-  assert.match(css, /inset:\s*0/);
-  assert.match(css, /opacity:\s*0\.52/);
-  assert.match(css, /prefers-reduced-motion:\s*reduce/);
-  assert.doesNotMatch(css, /#020617|canvas|pets|progress/i);
-  assert.doesNotMatch(
-    preview,
-    /loading-spinner|status-mark|status-progress|canvas|cookie|random/i,
-  );
-
-  assert.match(page, /export const metadata:\s*Metadata/);
-  assert.match(page, /"codex-preview": "development"/);
-  assert.match(page, /<SkeletonPreview \/>/);
-  assert.match(layout, /title:\s*"Starter Project"/);
-  assert.doesNotMatch(layout, /codex-preview|_sites-preview|themeColor|\bViewport\b/);
-  assert.doesNotMatch(css, /(^|\s)(html|body)\s*\{/m);
-
-  await assert.rejects(
-    access(new URL("public/_sites-preview", templateRoot)),
-  );
+test("admin tools stay protected and expose booking operations", async () => {
+  const [page, cancelRoute, retryRoute, telegramRoute, telegram] = await Promise.all([
+    source("app/admin/page.tsx"),
+    source("app/api/admin/bookings/cancel/route.ts"),
+    source("app/api/admin/bookings/retry/route.ts"),
+    source("app/api/admin/telegram/webhook/route.ts"),
+    source("lib/telegram.ts"),
+  ]);
+  assert.match(page, /Предстоящие/);
+  assert.match(page, /Ошибки доставки/);
+  assert.match(page, /Переподключить/);
+  assert.match(page, /Повторить отправку/);
+  assert.match(page, /Подтвердить отмену/);
+  for (const route of [cancelRoute, retryRoute, telegramRoute]) {
+    assert.match(route, /getAuthorizedAdmin/);
+    assert.match(route, /export async function POST/);
+  }
+  assert.match(telegram, /getWebhookInfo/);
+  assert.match(telegram, /setWebhook/);
+  assert.match(telegram, /drop_pending_updates: false/);
 });

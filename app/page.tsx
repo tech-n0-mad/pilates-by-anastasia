@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import BookingSection from "./BookingSection";
 
 const benefits = [
   {
@@ -16,7 +16,7 @@ const benefits = [
   {
     number: "03",
     title: "Практика дома",
-    text: "Нужны только коврик, спокойное место и Zoom. Дополнительное оборудование подключаем постепенно и по желанию.",
+    text: "Нужны только коврик, спокойное место и Google Meet. Дополнительное оборудование подключаем постепенно и по желанию.",
   },
 ];
 
@@ -36,32 +36,6 @@ const classes = [
   },
 ];
 
-function buildUpcomingSlots() {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 30);
-  const result = [];
-
-  for (const date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
-    const weekday = date.getDay();
-    if (weekday === 2) {
-      result.push({ date: new Date(date), day: "ВТ", time: "19:00", level: "Мягкий старт" });
-    }
-    if (weekday === 6) {
-      result.push({ date: new Date(date), day: "СБ", time: "09:00", level: "Продолжающие" });
-    }
-  }
-
-  return result;
-}
-
-const monthFormatter = new Intl.DateTimeFormat("ru-RU", { month: "long" });
-const selectedDateFormatter = new Intl.DateTimeFormat("ru-RU", {
-  day: "numeric",
-  month: "long",
-});
-
 function BrandMark() {
   return (
     <span className="brandMark" aria-hidden="true">
@@ -71,32 +45,6 @@ function BrandMark() {
 }
 
 export default function Home() {
-  const slots = useMemo(buildUpcomingSlots, []);
-  const [selectedSlot, setSelectedSlot] = useState(0);
-  const [schedulePage, setSchedulePage] = useState(0);
-  const [submitted, setSubmitted] = useState(false);
-  const selected = useMemo(() => slots[selectedSlot], [selectedSlot]);
-  const slotsPerPage = 4;
-  const maxSchedulePage = Math.max(0, Math.ceil(slots.length / slotsPerPage) - 1);
-  const visibleSlots = slots.slice(
-    schedulePage * slotsPerPage,
-    schedulePage * slotsPerPage + slotsPerPage,
-  );
-  const rangeStart = visibleSlots[0]?.date;
-  const rangeEnd = visibleSlots[visibleSlots.length - 1]?.date;
-  const rangeLabel = rangeStart && rangeEnd
-    ? rangeStart.getMonth() === rangeEnd.getMonth()
-      ? `${rangeStart.getDate()}–${rangeEnd.getDate()} ${monthFormatter.format(rangeEnd)}`
-      : `${rangeStart.getDate()} ${monthFormatter.format(rangeStart)} — ${rangeEnd.getDate()} ${monthFormatter.format(rangeEnd)}`
-    : "Ближайшие 30 дней";
-
-  function changeSchedulePage(nextPage: number) {
-    const safePage = Math.min(Math.max(nextPage, 0), maxSchedulePage);
-    setSchedulePage(safePage);
-    setSelectedSlot(safePage * slotsPerPage);
-    setSubmitted(false);
-  }
-
   return (
     <main>
       <header className="nav">
@@ -118,11 +66,11 @@ export default function Home() {
           <p className="eyebrow">ПИЛАТЕС ОНЛАЙН · КРАКОВ</p>
           <h1>Движение, в котором<br />легко быть собой</h1>
           <p className="heroText">
-            Осознанные занятия пилатесом на мате в Zoom — с вниманием к вашему телу,
+            Осознанные занятия пилатесом на мате в Google Meet — с вниманием к вашему телу,
             уровню и ритму жизни.
           </p>
           <div className="heroActions">
-            <a className="button primary" href="#booking">Выбрать занятие <span>↗</span></a>
+            <a className="button primary" href="/api/telegram/start">Записаться в Telegram <span>↗</span></a>
             <a className="textLink" href="#method">Узнать о подходе <span>↓</span></a>
           </div>
         </div>
@@ -194,7 +142,7 @@ export default function Home() {
         <div className="sectionHeading">
           <p className="eyebrow">ГРУППОВЫЕ ЗАНЯТИЯ</p>
           <h2>Два уровня практики</h2>
-          <p>Пока занятия бесплатные. Всё, что понадобится, — коврик, Zoom и один свободный час.</p>
+          <p>Пока занятия бесплатные. Всё, что понадобится, — коврик, Google Meet и один свободный час.</p>
         </div>
         <div className="priceGrid">
           {classes.map((item) => (
@@ -211,81 +159,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="booking section" id="booking">
-        <div className="bookingIntro">
-          <p className="eyebrow">БЛИЖАЙШИЕ ЗАНЯТИЯ</p>
-          <h2>Найдите время<br />для себя</h2>
-          <p>Выберите подходящее занятие и оставьте контакт. Ссылка на Zoom придёт после подтверждения записи.</p>
-          <span className="timezone">Часовой пояс: Europe/Warsaw</span>
-        </div>
-        <div className="calendar">
-          <div className="calendarHead">
-            <button
-              type="button"
-              aria-label="Предыдущие даты"
-              disabled={schedulePage === 0}
-              onClick={() => changeSchedulePage(schedulePage - 1)}
-            >
-              ←
-            </button>
-            <strong>{rangeLabel}</strong>
-            <button
-              type="button"
-              aria-label="Следующие даты"
-              disabled={schedulePage === maxSchedulePage}
-              onClick={() => changeSchedulePage(schedulePage + 1)}
-            >
-              →
-            </button>
-          </div>
-          <div className="slotGrid">
-            {visibleSlots.map((slot, index) => {
-              const absoluteIndex = schedulePage * slotsPerPage + index;
-              return (
-              <button
-                type="button"
-                className={`slot ${selectedSlot === absoluteIndex ? "selected" : ""}`}
-                onClick={() => { setSelectedSlot(absoluteIndex); setSubmitted(false); }}
-                key={slot.date.toISOString()}
-              >
-                <span>{slot.day}</span>
-                <strong>{slot.date.getDate()}</strong>
-                <b>{slot.time}</b>
-                <small>{slot.level}</small>
-              </button>
-              );
-            })}
-          </div>
-          <form
-            className="bookingForm"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setSubmitted(true);
-            }}
-          >
-            <p>
-              Вы выбрали:{" "}
-              <strong>
-                {selected.day}, {selectedDateFormatter.format(selected.date)} · {selected.time}
-              </strong>
-            </p>
-            <label>
-              <span>Ваше имя</span>
-              <input required name="name" placeholder="Как к вам обращаться?" />
-            </label>
-            <label>
-              <span>Email или Telegram</span>
-              <input required name="contact" placeholder="Для подтверждения записи" />
-            </label>
-            <button className="button dark" type="submit">Записаться на занятие <span>↗</span></button>
-            {submitted && (
-              <p className="success" role="status">
-                Спасибо! Это демо-форма — в рабочей версии здесь появится подтверждение и ссылка на Zoom.
-              </p>
-            )}
-          </form>
-        </div>
-      </section>
+      <BookingSection />
 
       <footer>
         <div className="footerBrand">
@@ -300,8 +174,8 @@ export default function Home() {
         </div>
         <div>
           <h4>Связаться</h4>
-          <a href="mailto:hello@example.com">hello@example.com</a>
-          <a href="#booking">Telegram</a>
+          <a href="#email-booking">Email-запись</a>
+          <a href="/api/telegram/start">Telegram</a>
           <a href="#booking">Instagram</a>
         </div>
         <p className="copyright">© 2026 Pilates by Anastasia · Учебная версия</p>

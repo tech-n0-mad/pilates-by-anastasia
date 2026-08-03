@@ -11,7 +11,9 @@
     "start": "vinext start",
     "test": "npm run build && node --test tests/rendered-html.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "gmail:connect": "node --env-file-if-exists=.env.local scripts/gmail-oauth.mjs",
+    "telegram:webhook": "node --env-file-if-exists=.env.local scripts/register-telegram-webhook.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",

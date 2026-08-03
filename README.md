@@ -1,8 +1,8 @@
-# vinext-starter
+# Pilates by Anastasia
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+Русскоязычный сайт онлайн-инструктора по Mat Pilates с записью через Telegram
+или email, общей админкой и очередью уведомлений. Приложение работает на
+[vinext](https://github.com/cloudflare/vinext), Cloudflare D1 и Sites.
 
 ## Prerequisites
 
@@ -16,16 +16,25 @@ npm run dev
 npm run build
 ```
 
-This starter does not use `wrangler.jsonc`.
+Скопируйте `.env.example` в `.env.local` для локальной настройки. Секреты не
+должны попадать в Git.
 
-## Included Shape
+## Основные команды
 
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
+- `npm run dev` — локальный сайт
+- `npm test` — сборка и проверка ключевого пользовательского пути
+- `npm run db:generate` — миграции D1
+- `npm run gmail:connect` — однократное получение Gmail refresh token
+- `npm run telegram:webhook` — регистрация webhook Telegram-бота
+
+## Уведомления
+
+Приложение использует общий интерфейс уведомлений. Значение
+`NOTIFICATION_PROVIDER=gmail` включает Gmail API; `resend` переключает отправку
+на Resend без изменений в бронировании и шаблонах.
+
+Записи сохраняются до отправки письма. Неудачные сообщения остаются в
+transactional outbox и повторяются фоновым обработчиком или вручную из админки.
 
 ## Workspace Auth Headers
 

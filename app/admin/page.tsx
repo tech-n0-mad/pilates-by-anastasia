@@ -1,0 +1,406 @@
+import { env } from "cloudflare:workers";
+import { chatGPTSignOutPath, requireChatGPTUser } from "@/app/chatgpt-auth";
+import { formatClassDate, getClassTitle, type ClassType } from "@/lib/schedule";
+import { getTelegramWebhookStatus } from "@/lib/telegram";
+import type { RuntimeEnv } from "@/lib/runtime-env";
+
+export const dynamic = "force-dynamic";
+
+type BookingRow = {
+  id: string;
+  source: "email" | "telegram";
+  attendee_name: string;
+  attendee_email: string | null;
+  telegram_user_id: string | null;
+  class_date: string;
+  class_type: ClassType;
+  class_time: string;
+  status: "booked" | "cancelled";
+  created_at: number;
+};
+
+type DeliveryRow = {
+  booking_id: string;
+  channel: "email" | "telegram";
+  status: "pending" | "processing" | "sent" | "failed";
+  count: number;
+};
+
+type AdminSearchParams = {
+  action?: string;
+  date?: string;
+  source?: string;
+  telegram?: string;
+  telegram_message?: string;
+  view?: string;
+};
+
+function warsawToday(): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Warsaw",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function deliveryStates(rows: DeliveryRow[]) {
+  return (["email", "telegram"] as const).flatMap((channel) => {
+    const channelRows = rows.filter((row) => row.channel === channel);
+    if (!channelRows.length) return [];
+    const count = (status: DeliveryRow["status"]) =>
+      channelRows
+        .filter((row) => row.status === status)
+        .reduce((sum, row) => sum + Number(row.count), 0);
+    const total = channelRows.reduce((sum, row) => sum + Number(row.count), 0);
+    const sent = count("sent");
+    const failed = count("failed");
+    const pending = count("pending") + count("processing");
+    return [{
+      channel,
+      label: channel === "email" ? "Email" : "Telegram",
+      text:
+        failed > 0
+          ? `${sent}/${total} доставлено · ошибок: ${failed}`
+          : pending > 0
+            ? `${sent}/${total} доставлено · в очереди: ${pending}`
+            : `${sent}/${total} доставлено`,
+      tone: failed > 0 ? "failed" : pending > 0 ? "pending" : "sent",
+    }];
+  });
+}
+
+function actionMessage(action?: string): string | null {
+  if (action === "cancelled") {
+    return "Запись отменена. Уведомления участнику и администратору отправлены.";
+  }
+  if (action === "already_cancelled") return "Эта запись уже была отменена.";
+  if (action === "retried") return "Повторная отправка выполнена.";
+  return null;
+}
+
+async function AdminContent({ params }: { params: AdminSearchParams }) {
+  const user = await requireChatGPTUser("/admin");
+  const runtimeEnv = env as RuntimeEnv;
+  const configuredAdmin = runtimeEnv.ADMIN_EMAIL?.toLocaleLowerCase("en-US");
+  if (!configuredAdmin || user.email.toLocaleLowerCase("en-US") !== configuredAdmin) {
+    return (
+      <main className="adminShell">
+        <section className="adminEmpty">
+          <p className="eyebrow">ЗАЩИЩЁННЫЙ РАЗДЕЛ</p>
+          <h1>Нет доступа</h1>
+          <p>Администратор сайта ещё не настроен или этот аккаунт не входит в список доступа.</p>
+          <a href={chatGPTSignOutPath("/admin")}>Выйти из аккаунта</a>
+        </section>
+      </main>
+    );
+  }
+
+  const [bookingRows, deliveryRows, telegram] = await Promise.all([
+    runtimeEnv.DB.prepare(
+      `SELECT id, source, attendee_name, attendee_email, telegram_user_id,
+       class_date, class_type, class_time, status, created_at
+       FROM bookings ORDER BY class_date ASC, class_time ASC, created_at DESC LIMIT 300`,
+    ).all<BookingRow>(),
+    runtimeEnv.DB.prepare(
+      `SELECT booking_id, channel, status, COUNT(*) AS count
+       FROM notification_outbox WHERE booking_id IS NOT NULL
+       GROUP BY booking_id, channel, status`,
+    ).all<DeliveryRow>(),
+    getTelegramWebhookStatus(runtimeEnv),
+  ]);
+
+  const today = warsawToday();
+  const allBookings = bookingRows.results;
+  const deliveryByBooking = new Map<string, DeliveryRow[]>();
+  for (const row of deliveryRows.results) {
+    const current = deliveryByBooking.get(row.booking_id) ?? [];
+    current.push(row);
+    deliveryByBooking.set(row.booking_id, current);
+  }
+
+  const view =
+    params.view === "cancelled" || params.view === "past" || params.view === "all"
+      ? params.view
+      : "upcoming";
+  const source =
+    params.source === "email" || params.source === "telegram" ? params.source : "all";
+  const date = /^\d{4}-\d{2}-\d{2}$/u.test(params.date ?? "") ? params.date : "";
+  const visibleBookings = allBookings.filter((booking) => {
+    if (source !== "all" && booking.source !== source) return false;
+    if (date && booking.class_date !== date) return false;
+    if (view === "cancelled") return booking.status === "cancelled";
+    if (view === "past") return booking.status === "booked" && booking.class_date < today;
+    if (view === "all") return true;
+    return booking.status === "booked" && booking.class_date >= today;
+  });
+
+  const upcomingCount = allBookings.filter(
+    (booking) => booking.status === "booked" && booking.class_date >= today,
+  ).length;
+  const pastCount = allBookings.filter(
+    (booking) => booking.status === "booked" && booking.class_date < today,
+  ).length;
+  const cancelledCount = allBookings.filter(
+    (booking) => booking.status === "cancelled",
+  ).length;
+  const failedCount = deliveryRows.results
+    .filter((row) => row.status === "failed")
+    .reduce((sum, row) => sum + Number(row.count), 0);
+  const notice = actionMessage(params.action);
+
+  const gmailReady = Boolean(
+    runtimeEnv.GOOGLE_CLIENT_ID &&
+      runtimeEnv.GOOGLE_CLIENT_SECRET &&
+      runtimeEnv.GOOGLE_REFRESH_TOKEN &&
+      runtimeEnv.NOTIFICATION_FROM_EMAIL,
+  );
+  const meetReady = Boolean(runtimeEnv.MEET_TUESDAY_URL && runtimeEnv.MEET_SATURDAY_URL);
+
+  return (
+    <main className="adminShell">
+      <header className="adminHeader">
+        <div>
+          <p className="eyebrow">PILATES BY ANASTASIA</p>
+          <h1>Записи</h1>
+        </div>
+        <div className="adminAccount">
+          <span>{user.email}</span>
+          <a href={chatGPTSignOutPath("/")}>Выйти</a>
+        </div>
+      </header>
+
+      <section className="adminStats" aria-label="Сводка записей">
+        <article>
+          <span>Предстоящие</span>
+          <strong>{upcomingCount}</strong>
+        </article>
+        <article>
+          <span>Отменённые</span>
+          <strong>{cancelledCount}</strong>
+        </article>
+        <article>
+          <span>Прошедшие</span>
+          <strong>{pastCount}</strong>
+        </article>
+        <article className={failedCount ? "hasError" : undefined}>
+          <span>Ошибки доставки</span>
+          <strong>{failedCount}</strong>
+        </article>
+      </section>
+
+      {notice && <p className="adminFlash success">{notice}</p>}
+
+      {(!gmailReady || !meetReady) && (
+        <section className="adminNotice" id="gmail-setup">
+          <h2>Нужно завершить настройку</h2>
+          {!gmailReady && <p>Gmail ещё не подключён. Записи сохраняются, а письма остаются в очереди.</p>}
+          {!meetReady && <p>Добавьте две Google Meet-ссылки для вторника и субботы.</p>}
+          <form action="/api/admin/outbox/retry" method="post">
+            <button className="button primary" type="submit">Повторить отправку</button>
+          </form>
+        </section>
+      )}
+
+      <section
+        className={`adminIntegration ${telegram.connected ? "connected" : "attention"}`}
+        id="telegram-setup"
+      >
+        <div className="adminIntegrationHead">
+          <div>
+            <p className="adminKicker">ИНТЕГРАЦИЯ</p>
+            <h2>Telegram-бот</h2>
+          </div>
+          <span className={`integrationBadge ${telegram.connected ? "connected" : "attention"}`}>
+            {telegram.connected ? "Подключён" : "Требует внимания"}
+          </span>
+        </div>
+
+        {telegram.botUsername && <p className="integrationName">@{telegram.botUsername}</p>}
+        {telegram.connected ? (
+          <p>Webhook работает и принимает команды пользователей.</p>
+        ) : telegram.configured ? (
+          <p>Webhook отсутствует или указывает на другой адрес.</p>
+        ) : (
+          <p>Добавьте токен, имя бота и служебный секрет в настройках сайта.</p>
+        )}
+        {telegram.pendingUpdates > 0 && (
+          <p>Ожидают обработки события: {telegram.pendingUpdates}.</p>
+        )}
+        {telegram.lastErrorMessage && (
+          <p className="integrationError">Последняя ошибка Telegram: {telegram.lastErrorMessage}</p>
+        )}
+        {telegram.checkError && (
+          <p className="integrationError">Проверка недоступна: {telegram.checkError}</p>
+        )}
+        {params.telegram === "error" && (
+          <p className="integrationError">
+            Не удалось переподключить: {params.telegram_message ?? "неизвестная ошибка"}.
+          </p>
+        )}
+        {telegram.configured && (
+          <form action="/api/admin/telegram/webhook" method="post">
+            <button
+              className={`button ${telegram.connected ? "secondary" : "primary"}`}
+              type="submit"
+            >
+              {telegram.connected ? "Переподключить" : "Подключить Telegram"}
+            </button>
+          </form>
+        )}
+      </section>
+
+      {failedCount > 0 && (
+        <section className="adminNotice">
+          <h2>Есть ошибки доставки</h2>
+          <p>Можно повторить все неудачные отправки или открыть конкретную запись ниже.</p>
+          <form action="/api/admin/outbox/retry" method="post">
+            <button className="button primary" type="submit">Повторить все</button>
+          </form>
+        </section>
+      )}
+
+      <section className="adminBookings" id="bookings">
+        <div className="adminSectionHead">
+          <div>
+            <p className="adminKicker">УЧАСТНИКИ</p>
+            <h2>Список записей</h2>
+          </div>
+          <span>{visibleBookings.length} из {allBookings.length}</span>
+        </div>
+
+        <form className="adminFilters" method="get" action="/admin#bookings">
+          <label>
+            <span>Состояние</span>
+            <select name="view" defaultValue={view}>
+              <option value="upcoming">Предстоящие</option>
+              <option value="cancelled">Отменённые</option>
+              <option value="past">Прошедшие</option>
+              <option value="all">Все</option>
+            </select>
+          </label>
+          <label>
+            <span>Источник</span>
+            <select name="source" defaultValue={source}>
+              <option value="all">Все</option>
+              <option value="email">Email</option>
+              <option value="telegram">Telegram</option>
+            </select>
+          </label>
+          <label>
+            <span>Дата занятия</span>
+            <input type="date" name="date" defaultValue={date} />
+          </label>
+          <div className="adminFilterActions">
+            <button className="button secondary" type="submit">Применить</button>
+            <a href="/admin#bookings">Сбросить</a>
+          </div>
+        </form>
+
+        <div className="adminTableWrap">
+          <table className="adminTable">
+            <thead>
+              <tr>
+                <th>Участник</th>
+                <th>Занятие</th>
+                <th>Источник</th>
+                <th>Доставка</th>
+                <th>Статус</th>
+                <th>Действия</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleBookings.map((booking) => {
+                const states = deliveryStates(deliveryByBooking.get(booking.id) ?? []);
+                const hasFailed = states.some((state) => state.tone === "failed");
+                const isPast = booking.status === "booked" && booking.class_date < today;
+                const canCancel = booking.status === "booked" && !isPast;
+                return (
+                  <tr key={booking.id}>
+                    <td>
+                      <strong>{booking.attendee_name}</strong>
+                      <small>
+                        {booking.attendee_email ?? `Telegram ID ${booking.telegram_user_id}`}
+                      </small>
+                    </td>
+                    <td>
+                      {getClassTitle(booking.class_type)}
+                      <small>{formatClassDate(booking.class_date)} · {booking.class_time}</small>
+                    </td>
+                    <td>
+                      <span className="sourceBadge">
+                        {booking.source === "telegram" ? "Telegram" : "Email"}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="deliveryList">
+                        {states.map((state) => (
+                          <span className={`deliveryState ${state.tone}`} key={state.channel}>
+                            <b>{state.label}</b>
+                            <small>{state.text}</small>
+                          </span>
+                        ))}
+                        {!states.length && <small>Уведомлений нет</small>}
+                      </div>
+                    </td>
+                    <td>
+                      <span className={`statusBadge ${booking.status} ${isPast ? "past" : ""}`}>
+                        {booking.status === "cancelled"
+                          ? "Отменено"
+                          : isPast
+                            ? "Прошло"
+                            : "Записан"}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="adminRowActions">
+                        {hasFailed && (
+                          <form action="/api/admin/bookings/retry" method="post">
+                            <input type="hidden" name="booking_id" value={booking.id} />
+                            <button className="adminTextButton" type="submit">
+                              Повторить отправку
+                            </button>
+                          </form>
+                        )}
+                        {canCancel && (
+                          <details className="adminCancel">
+                            <summary>Отменить</summary>
+                            <div>
+                              <p>Участник получит уведомление об отмене.</p>
+                              <form action="/api/admin/bookings/cancel" method="post">
+                                <input type="hidden" name="booking_id" value={booking.id} />
+                                <button className="adminDangerButton" type="submit">
+                                  Подтвердить отмену
+                                </button>
+                              </form>
+                            </div>
+                          </details>
+                        )}
+                        {!hasFailed && !canCancel && <span className="adminMuted">—</span>}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!visibleBookings.length && (
+                <tr>
+                  <td colSpan={6}>По выбранным фильтрам записей нет.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<AdminSearchParams>;
+}) {
+  return <AdminContent params={await searchParams} />;
+}

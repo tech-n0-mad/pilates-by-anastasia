@@ -4,7 +4,7 @@ import "./globals.css";
 
 const title = "Pilates by Anastasia — пилатес онлайн";
 const description =
-  "Бесплатные онлайн-занятия пилатесом на мате с Анастасией: группы для начинающих и продолжающих в Zoom.";
+  "Бесплатные онлайн-занятия пилатесом на мате с Анастасией: группы для начинающих и продолжающих в Google Meet.";
 
 export async function generateMetadata(): Promise<Metadata> {
   const requestHeaders = await headers();

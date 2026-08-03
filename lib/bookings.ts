@@ -1,0 +1,456 @@
+import type { RuntimeEnv } from "@/lib/runtime-env";
+import { requireDb } from "@/lib/runtime-env";
+import { createCancellationToken, createNonce, sha256 } from "@/lib/security";
+import { getClassTitle, getValidSlot, type ClassType, type ScheduleSlot } from "@/lib/schedule";
+import type { BookingNotification, NotificationTemplate } from "@/lib/notifications";
+
+export type BookingSource = "email" | "telegram";
+
+export type CreateBookingInput = {
+  source: BookingSource;
+  name: string;
+  email?: string;
+  telegramUserId?: string;
+  telegramChatId?: string;
+  classDate: string;
+  classType: ClassType;
+  origin: string;
+};
+
+export type BookingResult = {
+  id: string;
+  duplicate: boolean;
+  cancelToken: string;
+  slot: ScheduleSlot;
+};
+
+function normalizeEmail(value: string): string {
+  return value.trim().toLocaleLowerCase("en-US");
+}
+
+function validEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value) && value.length <= 254;
+}
+
+function meetingUrl(env: RuntimeEnv, classType: ClassType): string | undefined {
+  const value = classType === "beginner" ? env.MEET_TUESDAY_URL : env.MEET_SATURDAY_URL;
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function cleanName(value: string): string {
+  return value.trim().replace(/\s+/gu, " ").slice(0, 100);
+}
+
+export async function createBooking(
+  env: RuntimeEnv,
+  input: CreateBookingInput,
+): Promise<BookingResult> {
+  const db = requireDb(env);
+  const name = cleanName(input.name);
+  if (name.length < 2) throw new Error("Укажите имя");
+
+  const slot = getValidSlot(input.classDate, input.classType);
+  if (!slot) throw new Error("Это занятие недоступно для записи");
+
+  const email = input.email ? normalizeEmail(input.email) : undefined;
+  if (input.source === "email" && (!email || !validEmail(email))) {
+    throw new Error("Укажите корректный email");
+  }
+  if (input.source === "telegram" && (!input.telegramUserId || !input.telegramChatId)) {
+    throw new Error("Не удалось определить пользователя Telegram");
+  }
+
+  const identityKey =
+    input.source === "email" ? `email:${email}` : `telegram:${input.telegramUserId}`;
+  const id = (await sha256(`${identityKey}|${slot.date}|${slot.classType}`)).slice(0, 40);
+  const nonce = createNonce();
+  const nonceHash = await sha256(nonce);
+  const secret = env.CANCEL_TOKEN_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error("Сервис записи ещё настраивается");
+  }
+  const cancelToken = await createCancellationToken(id, nonce, secret);
+  const now = Date.now();
+  const existing = await db
+    .prepare("SELECT status FROM bookings WHERE id = ?")
+    .bind(id)
+    .first<{ status: string }>();
+
+  const notification: BookingNotification = {
+    bookingId: id,
+    name,
+    email,
+    source: input.source,
+    classDate: slot.date,
+    classType: slot.classType,
+    classTime: slot.time,
+    timezone: "Europe/Warsaw",
+    meetUrl: meetingUrl(env, slot.classType),
+    cancelUrl: `${input.origin}/booking/cancel?token=${encodeURIComponent(cancelToken)}`,
+  };
+
+  const statements = [
+    db
+      .prepare(
+        `INSERT INTO bookings (
+          id, identity_key, source, attendee_name, attendee_email,
+          telegram_user_id, telegram_chat_id, class_date, class_type,
+          class_time, timezone, status, cancellation_nonce_hash,
+          created_at, updated_at, cancelled_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Europe/Warsaw', 'booked', ?, ?, ?, NULL)
+        ON CONFLICT(id) DO UPDATE SET
+          source = excluded.source,
+          attendee_name = excluded.attendee_name,
+          attendee_email = excluded.attendee_email,
+          telegram_user_id = excluded.telegram_user_id,
+          telegram_chat_id = excluded.telegram_chat_id,
+          status = 'booked',
+          cancellation_nonce_hash = excluded.cancellation_nonce_hash,
+          updated_at = excluded.updated_at,
+          cancelled_at = NULL`,
+      )
+      .bind(
+        id,
+        identityKey,
+        input.source,
+        name,
+        email ?? null,
+        input.telegramUserId ?? null,
+        input.telegramChatId ?? null,
+        slot.date,
+        slot.classType,
+        slot.time,
+        nonceHash,
+        now,
+        now,
+      ),
+  ];
+
+  if (input.source === "email" && email) {
+    statements.push(
+      outboxStatement(db, id, "email", email, "booking_confirmation", notification, now),
+    );
+  } else if (input.telegramChatId) {
+    statements.push(
+      outboxStatement(db, id, "telegram", input.telegramChatId, "booking_confirmation", notification, now),
+    );
+  }
+
+  if (env.ADMIN_EMAIL) {
+    statements.push(
+      outboxStatement(db, id, "email", env.ADMIN_EMAIL, "admin_booking", notification, now),
+    );
+  }
+  if (env.ADMIN_TELEGRAM_CHAT_ID) {
+    statements.push(
+      outboxStatement(
+        db,
+        id,
+        "telegram",
+        env.ADMIN_TELEGRAM_CHAT_ID,
+        "admin_booking",
+        notification,
+        now,
+      ),
+    );
+  }
+
+  await db.batch(statements);
+  return { id, duplicate: existing?.status === "booked", cancelToken, slot };
+}
+
+function outboxStatement(
+  db: D1Database,
+  bookingId: string,
+  channel: "email" | "telegram",
+  recipient: string,
+  template: NotificationTemplate,
+  payload: BookingNotification,
+  now: number,
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO notification_outbox (
+        id, booking_id, channel, recipient, template, payload,
+        status, attempts, next_attempt_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      bookingId,
+      channel,
+      recipient,
+      template,
+      JSON.stringify(payload),
+      now,
+      now,
+      now,
+    );
+}
+
+export async function cancelBooking(
+  env: RuntimeEnv,
+  bookingId: string,
+  nonce: string,
+): Promise<"cancelled" | "already_cancelled" | "invalid"> {
+  const db = requireDb(env);
+  const booking = await db
+    .prepare(
+      `SELECT id, attendee_name, attendee_email, source, class_date,
+        class_type, class_time, status, cancellation_nonce_hash,
+        telegram_chat_id
+      FROM bookings WHERE id = ?`,
+    )
+    .bind(bookingId)
+    .first<{
+      id: string;
+      attendee_name: string;
+      attendee_email: string | null;
+      source: BookingSource;
+      class_date: string;
+      class_type: ClassType;
+      class_time: string;
+      status: "booked" | "cancelled";
+      cancellation_nonce_hash: string;
+      telegram_chat_id: string | null;
+    }>();
+
+  if (!booking || (await sha256(nonce)) !== booking.cancellation_nonce_hash) return "invalid";
+  if (booking.status === "cancelled") return "already_cancelled";
+
+  const now = Date.now();
+  const payload: BookingNotification = {
+    bookingId,
+    name: booking.attendee_name,
+    email: booking.attendee_email ?? undefined,
+    source: booking.source,
+    classDate: booking.class_date,
+    classType: booking.class_type,
+    classTime: booking.class_time,
+    timezone: "Europe/Warsaw",
+  };
+  const statements: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `UPDATE bookings SET status = 'cancelled', cancelled_at = ?,
+          updated_at = ?, cancellation_nonce_hash = ? WHERE id = ?`,
+      )
+      .bind(now, now, await sha256(`used:${nonce}`), bookingId),
+  ];
+
+  if (booking.attendee_email) {
+    statements.push(
+      outboxStatement(db, bookingId, "email", booking.attendee_email, "booking_cancellation", payload, now),
+    );
+  } else if (booking.telegram_chat_id) {
+    statements.push(
+      outboxStatement(db, bookingId, "telegram", booking.telegram_chat_id, "booking_cancellation", payload, now),
+    );
+  }
+  if (env.ADMIN_EMAIL) {
+    statements.push(
+      outboxStatement(db, bookingId, "email", env.ADMIN_EMAIL, "admin_cancellation", payload, now),
+    );
+  }
+  if (env.ADMIN_TELEGRAM_CHAT_ID) {
+    statements.push(
+      outboxStatement(
+        db,
+        bookingId,
+        "telegram",
+        env.ADMIN_TELEGRAM_CHAT_ID,
+        "admin_cancellation",
+        payload,
+        now,
+      ),
+    );
+  }
+  await db.batch(statements);
+  return "cancelled";
+}
+
+export async function cancelTelegramBooking(
+  env: RuntimeEnv,
+  bookingId: string,
+  telegramUserId: string,
+): Promise<"cancelled" | "already_cancelled" | "invalid"> {
+  const db = requireDb(env);
+  const booking = await db
+    .prepare(
+      `SELECT attendee_name, attendee_email, source, class_date, class_type,
+       class_time, telegram_chat_id, cancellation_nonce_hash, status
+       FROM bookings WHERE id = ? AND telegram_user_id = ?`,
+    )
+    .bind(bookingId, telegramUserId)
+    .first<{
+      attendee_name: string;
+      attendee_email: string | null;
+      source: BookingSource;
+      class_date: string;
+      class_type: ClassType;
+      class_time: string;
+      telegram_chat_id: string | null;
+      cancellation_nonce_hash: string;
+      status: string;
+    }>();
+  if (!booking) return "invalid";
+  if (booking.status === "cancelled") return "already_cancelled";
+
+  const now = Date.now();
+  const payload: BookingNotification = {
+    bookingId,
+    name: booking.attendee_name,
+    email: booking.attendee_email ?? undefined,
+    source: booking.source,
+    classDate: booking.class_date,
+    classType: booking.class_type,
+    classTime: booking.class_time,
+    timezone: "Europe/Warsaw",
+  };
+  const statements: D1PreparedStatement[] = [
+    db.prepare(
+      `UPDATE bookings SET status = 'cancelled', cancelled_at = ?,
+       updated_at = ?, cancellation_nonce_hash = ? WHERE id = ?`,
+    )
+      .bind(now, now, await sha256(`telegram-used:${bookingId}:${now}`), bookingId),
+  ];
+  if (env.ADMIN_EMAIL) {
+    statements.push(
+      outboxStatement(db, bookingId, "email", env.ADMIN_EMAIL, "admin_cancellation", payload, now),
+    );
+  }
+  if (env.ADMIN_TELEGRAM_CHAT_ID) {
+    statements.push(
+      outboxStatement(
+        db,
+        bookingId,
+        "telegram",
+        env.ADMIN_TELEGRAM_CHAT_ID,
+        "admin_cancellation",
+        payload,
+        now,
+      ),
+    );
+  }
+  await db.batch(statements);
+  return "cancelled";
+}
+
+export async function cancelBookingByAdmin(
+  env: RuntimeEnv,
+  bookingId: string,
+): Promise<"cancelled" | "already_cancelled" | "invalid"> {
+  const db = requireDb(env);
+  const booking = await db
+    .prepare(
+      `SELECT attendee_name, attendee_email, source, class_date, class_type,
+       class_time, telegram_chat_id, status
+       FROM bookings WHERE id = ?`,
+    )
+    .bind(bookingId)
+    .first<{
+      attendee_name: string;
+      attendee_email: string | null;
+      source: BookingSource;
+      class_date: string;
+      class_type: ClassType;
+      class_time: string;
+      telegram_chat_id: string | null;
+      status: "booked" | "cancelled";
+    }>();
+  if (!booking) return "invalid";
+  if (booking.status === "cancelled") return "already_cancelled";
+
+  const now = Date.now();
+  const payload: BookingNotification = {
+    bookingId,
+    name: booking.attendee_name,
+    email: booking.attendee_email ?? undefined,
+    source: booking.source,
+    classDate: booking.class_date,
+    classType: booking.class_type,
+    classTime: booking.class_time,
+    timezone: "Europe/Warsaw",
+  };
+  const statements: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `UPDATE bookings SET status = 'cancelled', cancelled_at = ?,
+         updated_at = ?, cancellation_nonce_hash = ? WHERE id = ?`,
+      )
+      .bind(
+        now,
+        now,
+        await sha256(`admin-used:${bookingId}:${now}`),
+        bookingId,
+      ),
+  ];
+
+  if (booking.attendee_email) {
+    statements.push(
+      outboxStatement(
+        db,
+        bookingId,
+        "email",
+        booking.attendee_email,
+        "booking_cancellation",
+        payload,
+        now,
+      ),
+    );
+  } else if (booking.telegram_chat_id) {
+    statements.push(
+      outboxStatement(
+        db,
+        bookingId,
+        "telegram",
+        booking.telegram_chat_id,
+        "booking_cancellation",
+        payload,
+        now,
+      ),
+    );
+  }
+  if (env.ADMIN_EMAIL) {
+    statements.push(
+      outboxStatement(
+        db,
+        bookingId,
+        "email",
+        env.ADMIN_EMAIL,
+        "admin_cancellation",
+        payload,
+        now,
+      ),
+    );
+  }
+  if (env.ADMIN_TELEGRAM_CHAT_ID) {
+    statements.push(
+      outboxStatement(
+        db,
+        bookingId,
+        "telegram",
+        env.ADMIN_TELEGRAM_CHAT_ID,
+        "admin_cancellation",
+        payload,
+        now,
+      ),
+    );
+  }
+
+  await db.batch(statements);
+  return "cancelled";
+}
+
+export function telegramConfirmationText(notification: BookingNotification): string {
+  const meet = notification.meetUrl
+    ? `\nGoogle Meet: ${notification.meetUrl}`
+    : "\nСсылку Google Meet администратор отправит отдельно.";
+  return `Запись подтверждена 🌿\n\n${getClassTitle(notification.classType)}\n${notification.classDate} · ${notification.classTime} (${notification.timezone})${meet}\n\nПодготовьте коврик и подключитесь за 5 минут до начала.`;
+}

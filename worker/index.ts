@@ -1,8 +1,10 @@
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
+import { enqueueTomorrowReminders, processOutbox } from "../lib/outbox";
+import type { RuntimeEnv } from "../lib/runtime-env";
 
-interface Env {
+interface Env extends RuntimeEnv {
   ASSETS: Fetcher;
   DB: D1Database;
   IMAGES: {
@@ -40,7 +42,21 @@ const worker = {
       }, allowedWidths);
     }
 
-    return handler.fetch(request, env, ctx);
+    const response = await handler.fetch(request, env, ctx);
+    if (url.pathname.startsWith("/api/")) {
+      ctx.waitUntil(processOutbox(env).catch(() => 0));
+    }
+    return response;
+  },
+
+  async scheduled(
+    _controller: ScheduledController,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<void> {
+    ctx.waitUntil(
+      enqueueTomorrowReminders(env).then(() => processOutbox(env, 50)),
+    );
   },
 };
 
