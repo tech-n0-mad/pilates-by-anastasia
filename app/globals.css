@@ -85,7 +85,8 @@ summary:focus-visible {
   max-height: 900px;
   overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(460px, .92fr);
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
   align-items: center;
   padding: 116px 5vw 88px;
   background: var(--cream);
@@ -130,14 +131,14 @@ h2 { font-size: clamp(38px, 4vw, 58px); }
 .secondary { border: 1px solid var(--forest); background: transparent; color: var(--forest); }
 .textLink { font-size: 14px; }
 .heroActions .textLink { font-size: 16px; }
-.heroVisual { position: relative; align-self: center; height: min(68vw, 650px); min-height: 560px; }
+.heroVisual { position: absolute; left: 75%; top: calc(50% + 36px); width: min(38vw, 650px); height: min(72vw, 700px); min-height: 620px; transform: translate(-50%, -50%); }
 .heroIllustration {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 62% center;
+  object-position: center 45%;
   border-radius: 50% 50% 5% 5%;
   box-shadow: 0 28px 70px rgba(52,75,63,.12);
 }
@@ -168,14 +169,17 @@ section[id], #email-booking { scroll-margin-top: 112px; }
 .about { display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1fr); gap: 8vw; align-items: center; background: #dce2da; }
 .portrait { display: flex; flex-direction: column; justify-content: center; }
 .portraitShape {
-  height: min(54vw, 620px);
+  position: relative;
+  justify-self: center;
+  width: min(100%, 520px);
+  aspect-ratio: 4 / 5;
   display: grid;
   place-items: center;
   overflow: hidden;
-  border-radius: 50% 50% 4% 4%;
+  border-radius: 32px;
   background: linear-gradient(150deg, #b9c6b9, #f0d9c9);
 }
-.portraitShape img { width: 100%; height: 100%; object-fit: cover; object-position: center 54%; }
+.portraitShape img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center center; }
 .aboutCopy { align-self: center; }
 .aboutCopy h2 { margin-bottom: 20px; }
 .aboutStory { display: grid; gap: 14px; max-width: 650px; color: #415047; font-family: Georgia, "Times New Roman", serif; font-size: clamp(18px, 1.4vw, 21px); line-height: 1.45; }
@@ -630,14 +634,14 @@ footer > div > a:not(.brand) { display: block; margin: 10px 0; font-size: 13px; 
   .nav nav { display: none; }
   .hero { min-height: 850px; height: auto; grid-template-columns: 1fr; padding-top: 150px; }
   .heroCopy { align-self: start; }
-  .heroVisual { position: absolute; right: -7%; bottom: 0; width: 70%; height: 54%; min-height: 0; opacity: .6; }
+  .heroVisual { position: absolute; left: auto; top: auto; right: -7%; bottom: 0; width: 70%; height: 54%; min-height: 0; opacity: .6; transform: none; }
   .heroIllustration { border-radius: 50% 0 0 0; }
   .intro, .about, .booking { grid-template-columns: 1fr; }
   .benefits, .priceGrid { grid-template-columns: 1fr; }
   .benefit { min-height: 330px; }
   .scheduleInfo { max-width: 700px; }
   .priceCard.featured { transform: none; }
-  .portraitShape { max-height: 620px; }
+  .portraitShape { max-width: 520px; }
 }
 
 @media (max-width: 580px) {

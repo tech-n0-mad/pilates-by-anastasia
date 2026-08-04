@@ -87,7 +87,7 @@ export default function Home() {
         <div className="heroVisual" aria-hidden="true">
           <img
             className="heroIllustration"
-            src="/hero-shoulder-bridge.png"
+            src="/hero-anastasia-cat.png"
             alt=""
           />
         </div>
@@ -96,7 +96,7 @@ export default function Home() {
       <section className="about section" id="about">
         <div className="portrait">
           <div className="portraitShape">
-            <img src="/photo_2026-03-17_21-53-58.jpg" alt="Анастасия, инструктор по Mat Pilates, на коврике" />
+            <img src="/about-mat1-manual.png" alt="Учебное пособие Balanced Body Mat 1" />
           </div>
         </div>
         <div className="aboutCopy">
