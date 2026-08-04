@@ -183,7 +183,7 @@ export default function BookingSection() {
           придёт автоматически.
         </p>
         <div className="bookingActions">
-          <a className="button telegramButton" href="/api/telegram/start">
+          <a className="button telegramButton" href="/api/telegram/start" target="_blank" rel="noreferrer">
             Записаться в Telegram <span>↗</span>
           </a>
         </div>

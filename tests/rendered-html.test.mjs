@@ -175,7 +175,7 @@ test("booking confirmation offers secure personal calendar options", async () =>
 });
 
 test("admin workspace separates schedule, integrations, and delivery", async () => {
-  const [page, settings, delivery, toast, cancelRoute, retryRoute, retryOneRoute, telegramRoute, telegram] = await Promise.all([
+  const [page, settings, delivery, toast, cancelRoute, retryRoute, retryOneRoute, telegramRoute, telegram, booking] = await Promise.all([
     source("app/admin/page.tsx"),
     source("app/admin/settings/page.tsx"),
     source("app/admin/delivery/page.tsx"),
@@ -185,10 +185,15 @@ test("admin workspace separates schedule, integrations, and delivery", async () 
     source("app/api/admin/outbox/retry-one/route.ts"),
     source("app/api/admin/telegram/webhook/route.ts"),
     source("lib/telegram.ts"),
+    source("app/BookingSection.tsx"),
   ]);
   assert.match(page, /Расписание/);
   assert.match(page, /adminMonthGroup/);
-  assert.match(page, /Статистика записей/);
+  assert.match(page, /Опыт проекта/);
+  assert.match(page, /completedSessionIds/);
+  assert.match(settings, /еженедельной очистки устаревших данных/);
+  assert.match(booking, /target="_blank" rel="noreferrer"/);
+  assert.match(booking, /href="\/api\/telegram\/start" target="_blank" rel="noreferrer"/);
   assert.match(settings, /Google Calendar/);
   assert.match(settings, /Telegram-бот/);
   assert.match(settings, /Gmail и доставка/);

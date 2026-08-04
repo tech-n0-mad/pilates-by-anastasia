@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import Link from "next/link";
 import { chatGPTSignOutPath, requireChatGPTUser } from "@/app/chatgpt-auth";
 import { AdminNavigation } from "@/app/admin/AdminNavigation";
+import { AdminBrand } from "@/app/admin/AdminBrand";
 import { AdminToast } from "@/app/admin/AdminToast";
 import { actionMessage, actionTone } from "@/lib/admin-feedback";
 import type { RuntimeEnv } from "@/lib/runtime-env";
@@ -48,7 +49,7 @@ export default async function DeliveryPage({ searchParams }: { searchParams: Pro
   const failedDeliveries = Number(failedResult?.count ?? 0);
 
   return <main className="adminShell">
-    <header className="adminHeader adminHeaderWithNavigation"><div><p className="eyebrow">PILATES BY ANASTASIA</p><h1>Журнал доставки</h1><AdminNavigation active="delivery" failedDeliveries={failedDeliveries} /></div><div className="adminAccount"><span>{user.email}</span><a href={chatGPTSignOutPath("/")}>Выйти</a></div></header>
+    <header className="adminHeader adminHeaderWithNavigation"><div><AdminBrand /><h1>Журнал доставки</h1><AdminNavigation active="delivery" failedDeliveries={failedDeliveries} /></div><div className="adminAccount"><span>{user.email}</span><a href={chatGPTSignOutPath("/")}>Выйти</a></div></header>
     <AdminToast message={actionMessage(params.action)} tone={actionTone(params.action)} />
     <section className="adminBookings"><div className="adminSectionHead"><div><p className="adminKicker">EMAIL И TELEGRAM</p><h2>{viewHeading(view)}</h2><p className="adminSectionNote">Автоматические попытки продолжаются в фоне. Здесь можно запустить их вручную.</p></div>{failedDeliveries > 0 && <form action="/api/admin/outbox/retry" method="post"><button className="button secondary" type="submit">Повторить все ошибки</button></form>}</div>
       <form className="deliveryFilters" action="/admin/delivery" method="get"><label>Показывать <select name="view" defaultValue={view}><option value="failed">Только ошибки</option><option value="pending">В очереди</option><option value="sent">Отправленные</option><option value="all">Все</option></select></label><button className="adminTextButton" type="submit">Применить</button></form>

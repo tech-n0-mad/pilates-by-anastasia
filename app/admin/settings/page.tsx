@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { chatGPTSignOutPath, requireChatGPTUser } from "@/app/chatgpt-auth";
 import { AdminNavigation } from "@/app/admin/AdminNavigation";
+import { AdminBrand } from "@/app/admin/AdminBrand";
 import { AdminToast } from "@/app/admin/AdminToast";
 import { actionMessage, actionTone } from "@/lib/admin-feedback";
 import type { CalendarSyncStatus } from "@/lib/calendar-sync";
@@ -64,7 +65,7 @@ export default async function SettingsPage({
   return (
     <main className="adminShell">
       <header className="adminHeader adminHeaderWithNavigation">
-        <div><p className="eyebrow">PILATES BY ANASTASIA</p><h1>Настройки</h1><AdminNavigation active="settings" failedDeliveries={failedDeliveries} /></div>
+        <div><AdminBrand /><h1>Настройки</h1><AdminNavigation active="settings" failedDeliveries={failedDeliveries} /></div>
         <div className="adminAccount"><span>{user.email}</span><a href={chatGPTSignOutPath("/")}>Выйти</a></div>
       </header>
       <AdminToast message={actionMessage(params.action)} tone={actionTone(params.action)} />
@@ -87,7 +88,7 @@ export default async function SettingsPage({
 
       <section className="adminIntegration" id="automation">
         <div className="adminIntegrationHead"><div><p className="adminKicker">АВТОМАТИЗАЦИЯ</p><h2>Фоновые задачи</h2></div></div>
-        <p>Здесь отображается последняя попытка автоматической синхронизации Calendar и отправки напоминаний.</p>
+        <p>Здесь отображаются последние результаты синхронизации Calendar, отправки напоминаний и еженедельной очистки устаревших данных.</p>
         <div className="jobStatusList">
           {jobsResult.results.length ? jobsResult.results.map((job) => (
             <div className={`jobStatus ${job.status}`} key={job.name}>

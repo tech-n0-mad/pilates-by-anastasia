@@ -173,7 +173,7 @@ export default function Home() {
           <div>
             <h4>Запись на занятия</h4>
             <a href="#email-booking">На сайте</a>
-            <a href="/api/telegram/start">В Telegram ↗</a>
+            <a href="/api/telegram/start" target="_blank" rel="noreferrer">В Telegram ↗</a>
           </div>
           <div>
             <h4>Полезные ссылки</h4>

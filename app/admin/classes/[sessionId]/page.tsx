@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import Link from "next/link";
 import { chatGPTSignOutPath, requireChatGPTUser } from "@/app/chatgpt-auth";
 import { AdminNavigation } from "@/app/admin/AdminNavigation";
+import { AdminBrand } from "@/app/admin/AdminBrand";
 import { AdminToast } from "@/app/admin/AdminToast";
 import { actionMessage, actionTone } from "@/lib/admin-feedback";
 import {
@@ -125,8 +126,8 @@ async function ClassSessionContent({
     <main className="adminShell">
       <header className="adminHeader classSessionHeader adminHeaderWithNavigation">
         <div>
+          <AdminBrand />
           <Link className="adminBackLink" href="/admin">← Все занятия</Link>
-          <p className="eyebrow">УПРАВЛЕНИЕ ЗАНЯТИЕМ</p>
           <h1>{getClassTitle(parsed.classType)}</h1>
           <p className="classSessionDate">
             {formatClassDate(parsed.classDate)} · {classTime} · Europe/Warsaw

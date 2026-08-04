@@ -302,6 +302,10 @@ section[id], #email-booking { scroll-margin-top: 112px; }
 .adminShell { min-height: 100vh; padding: 55px 6vw 90px; background: var(--cream); }
 .adminHeader { display: flex; justify-content: space-between; align-items: end; gap: 30px; }
 .adminHeaderWithNavigation { align-items: start; }
+.adminBrand { margin-bottom: 18px; color: var(--ink); text-decoration: none; }
+.adminBrand .brandWord { font-size: 27px; }
+.adminBrand .brandBy { font-size: 8px; }
+.adminBrand .brandBy::before { width: 58px; }
 .adminNavigation { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 22px; }
 .adminNavigation a { position: relative; padding-bottom: 5px; color: #59645e; font-size: 12px; }
 .adminNavigation a.active { border-bottom: 2px solid var(--forest); color: var(--ink); }

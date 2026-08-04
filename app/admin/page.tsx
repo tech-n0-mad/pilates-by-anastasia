@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import Link from "next/link";
 import { chatGPTSignOutPath, requireChatGPTUser } from "@/app/chatgpt-auth";
 import { AdminNavigation } from "@/app/admin/AdminNavigation";
+import { AdminBrand } from "@/app/admin/AdminBrand";
 import { AdminToast } from "@/app/admin/AdminToast";
 import { actionMessage, actionTone } from "@/lib/admin-feedback";
 import { type AttendanceStatus, type ClassSessionStatus } from "@/lib/class-sessions";
@@ -138,7 +139,17 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
     monthGroups.set(key, [...(monthGroups.get(key) ?? []), session]);
   }
 
-  const activeBookings = allBookings.filter((booking) => booking.status === "booked").length;
+  const completedSessionIds = new Set(
+    allBookings
+      .filter(
+        (booking) =>
+          booking.class_date < today &&
+          booking.status === "booked" &&
+          booking.attendance_status !== "unmarked",
+      )
+      .map((booking) => getSessionId(booking.class_date, booking.class_type)),
+  );
+  const totalBookings = allBookings.length;
   const cancelledBookings = allBookings.filter((booking) => booking.status === "cancelled").length;
   const failedDeliveries = Number(failedResult?.count ?? 0);
   const notice = actionMessage(params.action);
@@ -147,7 +158,7 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
     <main className="adminShell">
       <header className="adminHeader adminHeaderWithNavigation">
         <div>
-          <p className="eyebrow">PILATES BY ANASTASIA</p>
+          <AdminBrand />
           <h1>Расписание</h1>
           <AdminNavigation active="schedule" failedDeliveries={failedDeliveries} />
         </div>
@@ -229,11 +240,11 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
       )}
 
       <details className="adminSummary">
-        <summary>Статистика записей</summary>
+        <summary>Опыт проекта</summary>
         <div>
-          <span>Активные записи <b>{activeBookings}</b></span>
+          <span>Всего записей <b>{totalBookings}</b></span>
           <span>Отменённые записи <b>{cancelledBookings}</b></span>
-          <span>Прошедшие занятия <b>{recentPastSessions.length}</b></span>
+          <span>Занятия с посещаемостью <b>{completedSessionIds.size}</b></span>
         </div>
       </details>
     </main>
