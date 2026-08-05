@@ -1,12 +1,26 @@
 # Pilates by Anastasia
 
-Русскоязычный сайт онлайн-инструктора по Mat Pilates с записью через Telegram
-или email, общей админкой и очередью уведомлений. Приложение работает на
-[vinext](https://github.com/cloudflare/vinext), Cloudflare D1 и Sites.
+Русскоязычный сайт инструктора по Mat Pilates: расписание, запись через Telegram
+или email, единая админка и надёжная очередь уведомлений. Приложение работает на
+[vinext](https://github.com/cloudflare/vinext), React/Next.js, Cloudflare D1 и Sites.
 
 Админка группирует записи по отдельным занятиям. Для каждого занятия можно
 увидеть участников, отправить напоминание, отменить всё занятие с пояснением и
-после его завершения отметить посещаемость.
+после его завершения отметить посещаемость без перезагрузки страницы.
+
+## Возможности
+
+- Публичное расписание следующих 30 дней в часовом поясе `Europe/Warsaw`.
+- Запись через Telegram-бота или email-форму в общую D1-базу без дублей.
+- Подтверждения, отмены и напоминания через Gmail API и Telegram; сбои остаются в
+  transactional outbox и повторяются автоматически.
+- Личный Google Calendar клиента: ссылка добавления события и защищённый `.ics`.
+- Односторонняя синхронизация сайт → Google Calendar с уникальной Meet-ссылкой для
+  каждого занятия.
+- Админка с расписанием, статусами интеграций, журналом доставки, посещаемостью и
+  накопительной статистикой участников.
+- Telegram-бот с расписанием, «Моими записями», добавлением в личный календарь и
+  двухшаговой отменой. Бот управляется кнопками и командами Menu.
 
 ## Prerequisites
 
@@ -17,7 +31,7 @@
 ```bash
 npm install
 npm run dev
-npm run build
+npm test
 ```
 
 Скопируйте `.env.example` в `.env.local` для локальной настройки. Секреты не
@@ -27,6 +41,8 @@ npm run build
 
 - `npm run dev` — локальный сайт
 - `npm test` — сборка и проверка ключевого пользовательского пути
+- `npm run lint` — статическая проверка TypeScript/React-кода
+- `npm run build` — только сборка vinext
 - `npm run db:generate` — миграции D1
 - `npm run google:connect` — получение общего Gmail/Calendar refresh token
 - `npm run telegram:webhook` — регистрация webhook Telegram-бота
@@ -41,6 +57,22 @@ npm run build
 transactional outbox и повторяются фоновым обработчиком или вручную из админки.
 При отмене всего занятия участники получают отдельное уведомление через тот же
 канал, которым они записывались.
+
+Повторная попытка записи с тем же email или Telegram-профилем на то же занятие
+возвращает существующую запись: новая запись и уведомление администратору не создаются.
+
+## Telegram-бот
+
+Бот не является свободным чатом. Обычный `/start` и ссылка с сайта показывают
+ближайшие занятия; навигация по датам ограничена текущим месяцем. В системном Menu
+доступны `/schedule`, `/bookings` и `/about`; `/start` повторяет расписание.
+
+Пользователь может открыть Meet, добавить занятие в личный календарь, отменить
+запись с подтверждением и посмотреть свои ближайшие записи. Текст получает
+подсказку о кнопках, а вложения в личном чате удаляются.
+
+Публичная ссылка на канал задаётся переменной `TELEGRAM_CHANNEL_URL`. После смены
+токена, адреса сайта или webhook-secret повторно выполните `npm run telegram:webhook`.
 
 ## Google Calendar
 
@@ -66,72 +98,44 @@ transactional outbox и повторяются фоновым обработчи
 синхронизация поддерживает горизонт 35 дней и не переносит ручные изменения из
 Google Calendar обратно на сайт.
 
-## Workspace Auth Headers
+## Админка и фоновые задачи
 
-OpenAI workspace sites can read the current user's email from
-`oai-authenticated-user-email`.
+Админка защищена входом через ChatGPT и проверкой `ADMIN_EMAIL`. Она состоит из
+расписания, настроек интеграций и журнала доставки. У прошедших занятий Calendar
+и Meet не показываются: там доступны участники и отметки «пришёл» / «не пришёл».
 
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
+Главная админки показывает накопительную посещаемость участников. Email- и
+Telegram-профили намеренно не объединяются автоматически; отменённые записи не
+считаются пропуском.
 
-Treat the full name as optional and fall back to email when it is absent:
+Три workflow GitHub Actions вызывают защищённые cron-маршруты:
 
-```tsx
-import { headers } from "next/headers";
+- ежедневная синхронизация Google Calendar на 35 дней вперёд;
+- обработка напоминаний перед ближайшими занятиями;
+- еженедельная очистка устаревших данных по политике хранения.
 
-export default async function Home() {
-  const requestHeaders = await headers();
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
+Ошибки Calendar отображаются в настройках и на странице занятия, а ошибки
+email/Telegram — в журнале доставки.
 
-  const displayName = fullName ?? email;
-  // ...
-}
-```
+## Секреты и переменные окружения
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+Полный перечень ключей находится в [`.env.example`](.env.example). Секреты
+сохраняются только в настройках окружения Sites; `.env.local`, OAuth client secret,
+refresh token, Telegram token, `CRON_SECRET` и `CANCEL_TOKEN_SECRET` никогда не
+попадают в Git. `TELEGRAM_CHANNEL_URL`, `CALENDAR_ENABLED` и `GOOGLE_CALENDAR_ID`
+не являются секретами, но также задаются в Sites для production.
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
+## Развёртывание
 
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
+Сайт размещается в OpenAI Sites. Для публикации используйте workflow Sites:
+сначала проверить изменения, затем создать Git-коммит, сохранить версию и только
+после явного согласования публиковать её. Не меняйте slug, публичный доступ,
+переменные окружения или пользовательские данные без отдельного решения.
 
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
+Исходный код хранится в приватном GitHub-репозитории. D1 и секреты Sites не
+попадают в Git и требуют собственных процедур резервного копирования.
 
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
-
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
-
-## Useful Commands
-
-- `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
-- `npm run db:generate`: generate Drizzle migrations after schema changes
-
-## Learn More
+## Ссылки
 
 - [vinext Documentation](https://github.com/cloudflare/vinext)
 - [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
