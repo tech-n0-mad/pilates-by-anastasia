@@ -95,3 +95,8 @@ export function formatClassDate(date: string): string {
     timeZone: "UTC",
   }).format(new Date(Date.UTC(year, month - 1, day)));
 }
+
+export function formatTelegramDate(date: string): string {
+  const [year, month, day] = date.split("-");
+  return `${Number(day)}.${month}.${year}`;
+}

@@ -63,7 +63,7 @@ export async function POST(request: Request): Promise<Response> {
         duplicate: result.duplicate,
         bookingId: result.id,
         message: result.duplicate
-          ? "Запись уже была создана. Мы повторно отправим подтверждение."
+          ? "Вы уже записаны на это занятие."
           : "Запись подтверждена. Письмо с деталями скоро придёт на ваш email.",
       },
       { status: result.duplicate ? 200 : 201 },

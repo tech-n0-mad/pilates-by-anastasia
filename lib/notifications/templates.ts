@@ -1,3 +1,4 @@
+import { personalGoogleCalendarUrl } from "@/lib/bookings";
 import { formatClassDate, getClassTitle } from "@/lib/schedule";
 import type { BookingNotification, EmailMessage, NotificationTemplate } from "./types";
 
@@ -26,26 +27,8 @@ function meetHtml(notification: BookingNotification): string {
     : "<p>Ссылка Google Meet будет отправлена администратором отдельно.</p>";
 }
 
-function googleCalendarUrl(notification: BookingNotification): string {
-  const [year, month, day] = notification.classDate.split("-");
-  const [hour, minute] = notification.classTime.split(":").map(Number);
-  const start = `${year}${month}${day}T${String(hour).padStart(2, "0")}${String(minute).padStart(2, "0")}00`;
-  const endMinutes = hour * 60 + minute + 60;
-  const end = `${year}${month}${day}T${String(Math.floor(endMinutes / 60)).padStart(2, "0")}${String(endMinutes % 60).padStart(2, "0")}00`;
-  const query = new URLSearchParams({
-    action: "TEMPLATE",
-    text: `Pilates by Anastasia — ${getClassTitle(notification.classType)}`,
-    dates: `${start}/${end}`,
-    ctz: notification.timezone,
-    details: notification.meetUrl
-      ? `Google Meet: ${notification.meetUrl}\n\nПодключитесь за 5 минут до начала.`
-      : "Подключитесь за 5 минут до начала.",
-  });
-  return `https://calendar.google.com/calendar/render?${query.toString()}`;
-}
-
 function calendarHtml(notification: BookingNotification): string {
-  const google = googleCalendarUrl(notification);
+  const google = personalGoogleCalendarUrl(notification);
   const ics = notification.calendarUrl
     ? `<a href="${escapeHtml(notification.calendarUrl)}" style="color:#344b3f;font-size:13px">Скачать приглашение .ics</a>`
     : "";
@@ -53,7 +36,7 @@ function calendarHtml(notification: BookingNotification): string {
 }
 
 function calendarText(notification: BookingNotification): string {
-  return `\n\nДобавить в Google Calendar: ${googleCalendarUrl(notification)}${notification.calendarUrl ? `\nСкачать приглашение .ics: ${notification.calendarUrl}` : ""}`;
+  return `\n\nДобавить в Google Calendar: ${personalGoogleCalendarUrl(notification)}${notification.calendarUrl ? `\nСкачать приглашение .ics: ${notification.calendarUrl}` : ""}`;
 }
 
 function layout(title: string, body: string): string {

@@ -6,6 +6,23 @@ type TelegramApiResponse<T> = {
   result?: T;
 };
 
+async function telegramRequest<T>(
+  token: string,
+  method: string,
+  body: Record<string, unknown>,
+): Promise<T> {
+  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const payload = (await response.json()) as TelegramApiResponse<T>;
+  if (!response.ok || !payload.ok || payload.result === undefined) {
+    throw new Error(payload.description ?? `Telegram отклонил ${method}`);
+  }
+  return payload.result;
+}
+
 type TelegramWebhookInfo = {
   url?: string;
   pending_update_count?: number;
@@ -85,21 +102,51 @@ export async function registerTelegramWebhook(env: RuntimeEnv): Promise<void> {
     throw new Error("Telegram настроен не полностью");
   }
 
-  const response = await fetch(
-    `https://api.telegram.org/bot${config.token}/setWebhook`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        url: config.expectedUrl,
-        secret_token: config.secret,
-        allowed_updates: ["message", "callback_query"],
-        drop_pending_updates: false,
-      }),
-    },
-  );
-  const payload = (await response.json()) as TelegramApiResponse<true>;
-  if (!response.ok || !payload.ok) {
-    throw new Error(payload.description ?? "Telegram отклонил webhook");
-  }
+  await telegramRequest<true>(config.token, "setWebhook", {
+    url: config.expectedUrl,
+    secret_token: config.secret,
+    allowed_updates: ["message", "callback_query"],
+    drop_pending_updates: false,
+  });
+  await telegramRequest<true>(config.token, "setMyCommands", {
+    commands: [
+      { command: "schedule", description: "Выбрать занятие" },
+      { command: "bookings", description: "Мои записи" },
+      { command: "about", description: "О занятиях" },
+    ],
+  });
+  await telegramRequest<true>(config.token, "setChatMenuButton", {
+    menu_button: { type: "commands" },
+  });
+}
+
+export async function deleteTelegramMessage(
+  env: RuntimeEnv,
+  chatId: string,
+  messageId: number,
+): Promise<void> {
+  const token = env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!token) return;
+  await telegramRequest<true>(token, "deleteMessage", {
+    chat_id: chatId,
+    message_id: messageId,
+  });
+}
+
+export async function editTelegramMessage(
+  env: RuntimeEnv,
+  chatId: string,
+  messageId: number,
+  text: string,
+  replyMarkup?: unknown,
+): Promise<void> {
+  const token = env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!token) throw new Error("Telegram is not configured: missing TELEGRAM_BOT_TOKEN");
+  await telegramRequest<unknown>(token, "editMessageText", {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    disable_web_page_preview: true,
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+  });
 }

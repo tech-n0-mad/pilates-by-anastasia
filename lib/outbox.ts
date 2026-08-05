@@ -2,7 +2,7 @@ import { createNotificationProvider, type BookingNotification, type Notification
 import type { RuntimeEnv } from "@/lib/runtime-env";
 import { requireDb } from "@/lib/runtime-env";
 import { formatClassDate, getClassTitle } from "@/lib/schedule";
-import { meetingUrl, telegramConfirmationText } from "@/lib/bookings";
+import { meetingUrl, personalGoogleCalendarUrl, telegramConfirmationText } from "@/lib/bookings";
 
 type OutboxRow = {
   id: string;
@@ -107,8 +107,9 @@ async function sendTelegram(
           inline_keyboard: [
             [
               ...(payload.meetUrl ? [{ text: "Открыть Google Meet", url: payload.meetUrl }] : []),
-              { text: "Отменить запись", callback_data: `cancel|${payload.bookingId}` },
+              { text: "Добавить в календарь", url: personalGoogleCalendarUrl(payload) },
             ],
+            [{ text: "Отменить запись", callback_data: `cancel|${payload.bookingId}` }],
             [{ text: "Мои записи", callback_data: "my_bookings" }],
           ],
         }

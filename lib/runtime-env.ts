@@ -8,6 +8,7 @@ export interface RuntimeEnv {
   MEET_TUESDAY_URL?: string;
   MEET_SATURDAY_URL?: string;
   TELEGRAM_BOT_USERNAME?: string;
+  TELEGRAM_CHANNEL_URL?: string;
   ADMIN_EMAIL?: string;
   ADMIN_TELEGRAM_CHAT_ID?: string;
   NOTIFICATION_PROVIDER?: "gmail" | "resend";

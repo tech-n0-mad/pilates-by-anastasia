@@ -2,7 +2,7 @@ import type { RuntimeEnv } from "@/lib/runtime-env";
 import { isCalendarEnabled, requireDb } from "@/lib/runtime-env";
 import { createCancellationToken, createNonce, sha256 } from "@/lib/security";
 import { ensureScheduledSession } from "@/lib/class-sessions";
-import { getClassTitle, getValidSlot, type ClassType, type ScheduleSlot } from "@/lib/schedule";
+import { formatTelegramDate, getClassTitle, getValidSlot, type ClassType, type ScheduleSlot } from "@/lib/schedule";
 import type { BookingNotification, NotificationTemplate } from "@/lib/notifications";
 
 export type BookingSource = "email" | "telegram";
@@ -21,7 +21,7 @@ export type CreateBookingInput = {
 export type BookingResult = {
   id: string;
   duplicate: boolean;
-  cancelToken: string;
+  cancelToken?: string;
   slot: ScheduleSlot;
 };
 
@@ -32,6 +32,11 @@ export type TelegramBooking = {
   classTime: string;
   meetUrl?: string;
 };
+
+export type PersonalCalendarDetails = Pick<
+  BookingNotification,
+  "classDate" | "classType" | "classTime" | "timezone" | "meetUrl"
+>;
 
 function normalizeEmail(value: string): string {
   return value.trim().toLocaleLowerCase("en-US");
@@ -61,6 +66,24 @@ export function meetingUrl(
   }
 }
 
+export function personalGoogleCalendarUrl(notification: PersonalCalendarDetails): string {
+  const [year, month, day] = notification.classDate.split("-");
+  const [hour, minute] = notification.classTime.split(":").map(Number);
+  const start = `${year}${month}${day}T${String(hour).padStart(2, "0")}${String(minute).padStart(2, "0")}00`;
+  const endMinutes = hour * 60 + minute + 60;
+  const end = `${year}${month}${day}T${String(Math.floor(endMinutes / 60)).padStart(2, "0")}${String(endMinutes % 60).padStart(2, "0")}00`;
+  const query = new URLSearchParams({
+    action: "TEMPLATE",
+    text: `Pilates by Anastasia — ${getClassTitle(notification.classType)}`,
+    dates: `${start}/${end}`,
+    ctz: notification.timezone,
+    details: notification.meetUrl
+      ? `Google Meet: ${notification.meetUrl}\n\nПодключитесь за 5 минут до начала.`
+      : "Подключитесь за 5 минут до начала.",
+  });
+  return `https://calendar.google.com/calendar/render?${query.toString()}`;
+}
+
 function cleanName(value: string): string {
   return value.trim().replace(/\s+/gu, " ").slice(0, 100);
 }
@@ -88,18 +111,22 @@ export async function createBooking(
   const identityKey =
     input.source === "email" ? `email:${email}` : `telegram:${input.telegramUserId}`;
   const id = (await sha256(`${identityKey}|${slot.date}|${slot.classType}`)).slice(0, 40);
-  const nonce = createNonce();
-  const nonceHash = await sha256(nonce);
   const secret = env.CANCEL_TOKEN_SECRET;
   if (!secret || secret.length < 32) {
     throw new Error("Сервис записи ещё настраивается");
   }
-  const cancelToken = await createCancellationToken(id, nonce, secret);
-  const now = Date.now();
   const existing = await db
     .prepare("SELECT status FROM bookings WHERE id = ?")
     .bind(id)
     .first<{ status: string }>();
+  if (existing?.status === "booked") {
+    return { id, duplicate: true, slot };
+  }
+
+  const nonce = createNonce();
+  const nonceHash = await sha256(nonce);
+  const cancelToken = await createCancellationToken(id, nonce, secret);
+  const now = Date.now();
 
   const notification: BookingNotification = {
     bookingId: id,
@@ -189,7 +216,7 @@ export async function createBooking(
   }
 
   await db.batch(statements);
-  return { id, duplicate: existing?.status === "booked", cancelToken, slot };
+  return { id, duplicate: false, cancelToken, slot };
 }
 
 function outboxStatement(
@@ -514,5 +541,5 @@ export function telegramConfirmationText(notification: BookingNotification): str
   const meet = notification.meetUrl
     ? `\nGoogle Meet: ${notification.meetUrl}`
     : "\nСсылку Google Meet администратор отправит отдельно.";
-  return `Запись подтверждена 🌿\n\n${getClassTitle(notification.classType)}\n${notification.classDate} · ${notification.classTime} (${notification.timezone})${meet}\n\nПодготовьте коврик и подключитесь за 5 минут до начала.`;
+  return `Запись подтверждена 🌿\n\n${getClassTitle(notification.classType)}\n${formatTelegramDate(notification.classDate)} · ${notification.classTime} (${notification.timezone})${meet}\n\nПодготовьте коврик и подключитесь за 5 минут до начала.`;
 }
