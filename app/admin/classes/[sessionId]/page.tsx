@@ -4,6 +4,7 @@ import { chatGPTSignOutPath, requireChatGPTUser } from "@/app/chatgpt-auth";
 import { AdminNavigation } from "@/app/admin/AdminNavigation";
 import { AdminBrand } from "@/app/admin/AdminBrand";
 import { AdminToast } from "@/app/admin/AdminToast";
+import { AttendanceManager } from "@/app/admin/classes/[sessionId]/AttendanceManager";
 import { actionMessage, actionTone } from "@/lib/admin-feedback";
 import {
   hasSessionEnded,
@@ -32,12 +33,6 @@ type BookingRow = {
   cancellation_kind: "participant" | "admin" | "class" | null;
   attendance_status: AttendanceStatus;
 };
-
-function attendanceLabel(value: AttendanceStatus): string {
-  if (value === "attended") return "Пришёл";
-  if (value === "no_show") return "Не пришёл";
-  return "Не отмечено";
-}
 
 async function ClassSessionContent({
   sessionId,
@@ -104,17 +99,6 @@ async function ClassSessionContent({
   ]);
 
   const bookings = bookingsResult.results;
-  const active = bookings.filter((booking) => booking.status === "booked");
-  const cancelled = bookings.filter((booking) => booking.status === "cancelled");
-  const attended = active.filter(
-    (booking) => booking.attendance_status === "attended",
-  ).length;
-  const noShow = active.filter(
-    (booking) => booking.attendance_status === "no_show",
-  ).length;
-  const unmarked = active.filter(
-    (booking) => booking.attendance_status === "unmarked",
-  ).length;
   const sessionStatus = session?.status ?? "scheduled";
   const ended = hasSessionEnded(parsed.classDate, classTime);
   const notice = actionMessage(action);
@@ -142,15 +126,7 @@ async function ClassSessionContent({
 
       <AdminToast message={notice} tone={actionTone(action)} />
 
-      <section className="adminStats" aria-label="Сводка занятия">
-        <article><span>Записано</span><strong>{active.length}</strong></article>
-        <article><span>Пришло</span><strong>{attended}</strong></article>
-        <article><span>Не пришло</span><strong>{noShow}</strong></article>
-        <article><span>Отменено</span><strong>{cancelled.length}</strong></article>
-        <article><span>Не отмечено</span><strong>{unmarked}</strong></article>
-      </section>
-
-      <section
+      {!ended && <section
         className={`adminIntegration ${calendarStatus === "error" ? "attention" : "connected"}`}
       >
         <div className="adminIntegrationHead">
@@ -192,7 +168,7 @@ async function ClassSessionContent({
         ) : (
           <p>Интеграция ещё не настроена; используется резервная Meet-ссылка.</p>
         )}
-      </section>
+      </section>}
 
       {sessionStatus === "cancelled" ? (
         <section className="adminNotice classCancelledNotice">
@@ -227,141 +203,9 @@ async function ClassSessionContent({
             </form>
           </details>
         </section>
-      ) : (
-        <section className="classSessionActions">
-          <div>
-            <p className="adminKicker">ПОСЕЩАЕМОСТЬ</p>
-            <h2>Отметить участников</h2>
-            <p>Сначала можно отметить всех, затем изменить отсутствующих.</p>
-          </div>
-          <form action="/api/admin/classes/attendance" method="post">
-            <input type="hidden" name="session_id" value={sessionId} />
-            <input type="hidden" name="mode" value="all_attended" />
-            <button className="button primary" type="submit">
-              Отметить всех пришедшими
-            </button>
-          </form>
-        </section>
-      )}
+      ) : null}
 
-      <section className="adminBookings">
-        <div className="adminSectionHead">
-          <div>
-            <p className="adminKicker">УЧАСТНИКИ</p>
-            <h2>Список занятия</h2>
-          </div>
-          <span>{bookings.length}</span>
-        </div>
-        <div className="adminTableWrap">
-          <table className="adminTable classSessionTable">
-            <thead>
-              <tr>
-                <th>Участник</th>
-                <th>Источник</th>
-                <th>Запись</th>
-                <th>Посещаемость</th>
-                <th>Действия</th>
-              </tr>
-            </thead>
-            <tbody>
-              {bookings.map((booking) => (
-                <tr key={booking.id}>
-                  <td>
-                    <strong>{booking.attendee_name}</strong>
-                    <small>
-                      {booking.attendee_email ?? `Telegram ID ${booking.telegram_user_id}`}
-                    </small>
-                  </td>
-                  <td>
-                    <span className="sourceBadge">
-                      {booking.source === "telegram" ? "Telegram" : "Email"}
-                    </span>
-                  </td>
-                  <td>
-                    <span className={`statusBadge ${booking.status}`}>
-                      {booking.status === "booked" ? "Записан" : "Отменено"}
-                    </span>
-                    {booking.cancellation_kind && (
-                      <small>
-                        {booking.cancellation_kind === "class"
-                          ? "Отмена занятия"
-                          : booking.cancellation_kind === "admin"
-                            ? "Администратором"
-                            : "Участником"}
-                      </small>
-                    )}
-                  </td>
-                  <td>
-                    {booking.status === "cancelled" ? (
-                      <span className="adminMuted">Не учитывается</span>
-                    ) : (
-                      <span className={`attendanceBadge ${booking.attendance_status}`}>
-                        {attendanceLabel(booking.attendance_status)}
-                      </span>
-                    )}
-                  </td>
-                  <td>
-                    <div className="adminRowActions">
-                      {booking.status === "booked" && !ended && (
-                        <>
-                          <form action="/api/admin/bookings/remind" method="post">
-                            <input type="hidden" name="booking_id" value={booking.id} />
-                            <input type="hidden" name="session_id" value={sessionId} />
-                            <button className="adminTextButton" type="submit">
-                              Отправить напоминание
-                            </button>
-                          </form>
-                          <form action="/api/admin/bookings/cancel" method="post">
-                            <input type="hidden" name="booking_id" value={booking.id} />
-                            <input type="hidden" name="session_id" value={sessionId} />
-                            <button className="adminTextButton" type="submit">
-                              Отменить запись
-                            </button>
-                          </form>
-                        </>
-                      )}
-                      {booking.status === "booked" && ended && (
-                        <form
-                          className="attendanceActions"
-                          action="/api/admin/classes/attendance"
-                          method="post"
-                        >
-                          <input type="hidden" name="session_id" value={sessionId} />
-                          <input type="hidden" name="booking_id" value={booking.id} />
-                          <button
-                            className="adminTextButton"
-                            name="attendance"
-                            value="attended"
-                            type="submit"
-                          >
-                            Пришёл
-                          </button>
-                          <button
-                            className="adminTextButton"
-                            name="attendance"
-                            value="no_show"
-                            type="submit"
-                          >
-                            Не пришёл
-                          </button>
-                        </form>
-                      )}
-                      {booking.status === "cancelled" && <span className="adminMuted">—</span>}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {!bookings.length && (
-                <tr>
-                  <td colSpan={5}>
-                    <p className="adminMuted">На это занятие пока никто не записан.</p>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <AttendanceManager sessionId={sessionId} bookings={bookings} ended={ended} sessionStatus={sessionStatus} />
     </main>
   );
 }

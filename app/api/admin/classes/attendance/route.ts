@@ -10,6 +10,7 @@ import { isBookingId } from "@/lib/security";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request): Promise<Response> {
+  const wantsJson = request.headers.get("accept")?.includes("application/json");
   if (!(await getAuthorizedAdmin())) {
     return new Response("Forbidden", { status: 403 });
   }
@@ -36,7 +37,19 @@ export async function POST(request: Request): Promise<Response> {
     result = await markBookingAttendance(env, sessionId, bookingId, attendance);
   }
 
-  if (result === "invalid") return new Response("Booking not found", { status: 404 });
+  if (result === "invalid") {
+    return wantsJson
+      ? Response.json({ ok: false, error: "Запись не найдена" }, { status: 404 })
+      : new Response("Booking not found", { status: 404 });
+  }
+  if (wantsJson) {
+    return Response.json(
+      result === "updated"
+        ? { ok: true }
+        : { ok: false, error: "Занятие ещё не закончилось" },
+      { status: result === "updated" ? 200 : 409 },
+    );
+  }
   const redirectUrl = new URL(`/admin/classes/${sessionId}`, request.url);
   redirectUrl.searchParams.set(
     "action",

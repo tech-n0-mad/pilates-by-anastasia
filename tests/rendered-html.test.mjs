@@ -119,11 +119,12 @@ test("notification providers share the same contract", async () => {
 });
 
 test("class sessions support cancellation and attendance", async () => {
-  const [schema, sessions, detailPage, cancelRoute, attendanceRoute, scheduleApi, booking] =
+  const [schema, sessions, detailPage, attendanceManager, cancelRoute, attendanceRoute, scheduleApi, booking] =
     await Promise.all([
       source("db/schema.ts"),
       source("lib/class-sessions.ts"),
       source("app/admin/classes/[sessionId]/page.tsx"),
+      source("app/admin/classes/[sessionId]/AttendanceManager.tsx"),
       source("app/api/admin/classes/cancel/route.ts"),
       source("app/api/admin/classes/attendance/route.ts"),
       source("app/api/schedule/route.ts"),
@@ -134,7 +135,10 @@ test("class sessions support cancellation and attendance", async () => {
   assert.match(sessions, /cancelClassSession/);
   assert.match(sessions, /class_cancellation/);
   assert.match(sessions, /markAllAttended/);
-  assert.match(detailPage, /Отметить всех пришедшими/);
+  assert.match(detailPage, /AttendanceManager/);
+  assert.match(attendanceManager, /Отметить всех пришедшими/);
+  assert.match(attendanceManager, /fetch\("\/api\/admin\/classes\/attendance"/);
+  assert.match(attendanceRoute, /application\/json/);
   assert.match(detailPage, /Причина или пояснение/);
   assert.match(booking, /Занятие отменено/);
   assert.match(scheduleApi, /getSessionOverrides/);
@@ -216,11 +220,11 @@ test("admin workspace separates schedule, integrations, and delivery", async () 
 });
 
 test("reminders have protected automatic and manual triggers", async () => {
-  const [cronRoute, adminRoute, workflow, classPage] = await Promise.all([
+  const [cronRoute, adminRoute, workflow, attendanceManager] = await Promise.all([
     source("app/api/cron/reminders/route.ts"),
     source("app/api/admin/bookings/remind/route.ts"),
     source(".github/workflows/send-reminders.yml"),
-    source("app/admin/classes/[sessionId]/page.tsx"),
+    source("app/admin/classes/[sessionId]/AttendanceManager.tsx"),
   ]);
   assert.match(cronRoute, /CRON_SECRET/);
   assert.match(cronRoute, /authorization/);
@@ -231,7 +235,7 @@ test("reminders have protected automatic and manual triggers", async () => {
   assert.match(workflow, /cron: "0 9 \* \* 5"/);
   assert.match(workflow, /timezone: "Europe\/Warsaw"/);
   assert.match(workflow, /REMINDER_CRON_SECRET/);
-  assert.match(classPage, /Отправить напоминание/);
+  assert.match(attendanceManager, /Отправить напоминание/);
 });
 
 test("Google Calendar uses an adapter, unique Meet events, and one-way sync", async () => {

@@ -384,6 +384,8 @@ section[id], #email-booking { scroll-margin-top: 112px; }
 .adminIntegration .button { min-width: 0; margin-top: 18px; }
 .integrationError { color: #82483e; }
 .adminBookings { margin-top: 45px; }
+.participantAttendance { margin-top: 65px; }
+.participantAttendanceTable { min-width: 700px; }
 .adminClasses { margin-top: 45px; }
 .adminSectionNote { margin: 8px 0 0; color: #65716b; font-size: 13px; }
 .adminMonthGroup + .adminMonthGroup { margin-top: 38px; }
@@ -510,6 +512,7 @@ section[id], #email-booking { scroll-margin-top: 112px; }
 .attendanceBadge.attended { background: #dce8de; color: #355540; }
 .attendanceBadge.no_show { background: #f3dfc7; color: #75552f; }
 .attendanceActions { display: flex; flex-wrap: wrap; gap: 10px; }
+.attendanceInlineNotice { margin: 18px 0 -20px; color: #355540; font-size: 13px; }
 .classSessionTable { min-width: 880px; }
 .adminSectionHead { margin-bottom: 20px; }
 .adminSectionHead > span { padding-top: 10px; font-size: 12px; color: #65716b; }

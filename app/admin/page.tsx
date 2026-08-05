@@ -20,6 +20,10 @@ import {
 export const dynamic = "force-dynamic";
 
 type BookingRow = {
+  identity_key: string;
+  attendee_name: string;
+  attendee_email: string | null;
+  telegram_user_id: string | null;
   class_date: string;
   class_type: ClassType;
   status: "booked" | "cancelled";
@@ -87,7 +91,8 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
 
   const [bookingResult, sessionResult, failedResult] = await Promise.all([
     runtimeEnv.DB.prepare(
-      `SELECT class_date, class_type, status, attendance_status
+      `SELECT identity_key, attendee_name, attendee_email, telegram_user_id,
+       class_date, class_type, status, attendance_status
        FROM bookings ORDER BY class_date ASC`,
     ).all<BookingRow>(),
     runtimeEnv.DB.prepare(
@@ -151,6 +156,27 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
   );
   const totalBookings = allBookings.length;
   const cancelledBookings = allBookings.filter((booking) => booking.status === "cancelled").length;
+  const participantAttendance = [...allBookings
+    .filter(
+      (booking) =>
+        booking.class_date < today &&
+        booking.status === "booked" &&
+        booking.attendance_status !== "unmarked",
+    )
+    .reduce((participants, booking) => {
+      const current = participants.get(booking.identity_key) ?? {
+        name: booking.attendee_name,
+        contact: booking.attendee_email ?? `Telegram ID ${booking.telegram_user_id}`,
+        attended: 0,
+        noShow: 0,
+      };
+      if (booking.attendance_status === "attended") current.attended += 1;
+      if (booking.attendance_status === "no_show") current.noShow += 1;
+      participants.set(booking.identity_key, current);
+      return participants;
+    }, new Map<string, { name: string; contact: string; attended: number; noShow: number }>())
+    .values()]
+    .sort((left, right) => right.noShow - left.noShow || right.attended - left.attended || left.name.localeCompare(right.name, "ru"));
   const failedDeliveries = Number(failedResult?.count ?? 0);
   const notice = actionMessage(params.action);
 
@@ -238,6 +264,33 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
           </div>
         </section>
       )}
+
+      <section className="adminBookings participantAttendance">
+        <div className="adminSectionHead">
+          <div>
+            <p className="adminKicker">ИСТОРИЯ ПОСЕЩАЕМОСТИ</p>
+            <h2>Посещаемость участников</h2>
+            <p className="adminSectionNote">Учитываются только вручную отмеченные записи прошедших занятий.</p>
+          </div>
+        </div>
+        {participantAttendance.length ? (
+          <div className="adminTableWrap">
+            <table className="adminTable participantAttendanceTable">
+              <thead><tr><th>Участник</th><th>Контакт / ID</th><th>Пришёл</th><th>Не пришёл</th></tr></thead>
+              <tbody>
+                {participantAttendance.map((participant) => (
+                  <tr key={participant.contact}>
+                    <td><strong>{participant.name}</strong></td>
+                    <td>{participant.contact}</td>
+                    <td><span className="attendanceBadge attended">{participant.attended}</span></td>
+                    <td><span className="attendanceBadge no_show">{participant.noShow}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="adminMuted">Здесь появится история после первой вручную отмеченной посещаемости.</p>}
+      </section>
 
       <details className="adminSummary">
         <summary>Опыт проекта</summary>
