@@ -36,6 +36,22 @@ yarn-error.log*
 .env*
 !.env.example
 
+# Wrangler local secrets (including environment-specific variants)
+.dev.vars*
+!.dev.vars.example
+
+# local databases and SQLite sidecar files; keep SQL migrations tracked
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# local IDE settings
+.idea/
+.vscode/
+
 # vercel
 .vercel
 
