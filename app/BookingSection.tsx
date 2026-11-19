@@ -184,7 +184,7 @@ export default function BookingSection() {
         </p>
         <div className="bookingActions">
           <a className="button telegramButton" href="https://t.me/PilatesByAnastasiaBot?start=booking">
-            Записаться в Telegram <span>↗</span>
+            Записаться в Telegram <span className="externalArrow" aria-hidden="true">{"\u2197\uFE0E"}</span>
           </a>
         </div>
       </div>
@@ -288,7 +288,7 @@ export default function BookingSection() {
           </label>
           {turnstileSiteKey && <div className="turnstile" ref={turnstileContainer} />}
           <button className="button dark" type="submit" disabled={state.status === "sending"}>
-            {state.status === "sending" ? "Записываем…" : "Записаться"} <span>↗</span>
+            {state.status === "sending" ? "Записываем…" : "Записаться"} <span className="externalArrow" aria-hidden="true">{"\u2197\uFE0E"}</span>
           </button>
           {state.status === "success" && (
             <p className="success" role="status">{state.message}</p>

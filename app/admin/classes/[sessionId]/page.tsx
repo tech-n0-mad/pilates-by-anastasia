@@ -149,7 +149,7 @@ async function ClassSessionContent({
             {session?.meet_url && (
               <p>
                 <a href={session.meet_url} target="_blank" rel="noreferrer">
-                  Открыть Google Meet ↗
+                  Открыть Google Meet <span className="externalArrow" aria-hidden="true">{"\u2197\uFE0E"}</span>
                 </a>
               </p>
             )}

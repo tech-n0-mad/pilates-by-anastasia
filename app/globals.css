@@ -137,7 +137,7 @@ h2 { font-size: clamp(38px, 4vw, 58px); }
   width: min(100%, 520px);
   height: auto;
   min-height: 0;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 1 / 1;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -214,6 +214,13 @@ section[id], #email-booking { scroll-margin-top: 112px; }
 .supportCopy { color: #65716b; }
 .supportButton { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-size: inherit; font-weight: 400; }
 .supportButton span { font-weight: 400; }
+.externalArrow {
+  display: inline-block;
+  font-family: Arial, Helvetica, sans-serif;
+  font-style: normal;
+  font-variant-emoji: text;
+  font-weight: 400;
+}
 .priceGrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
 .priceCard { position: relative; min-height: 400px; padding: 28px; border: 1px solid var(--line); border-radius: 16px; display: flex; flex-direction: column; background: rgba(255,255,255,.45); }
 .priceCard.featured { background: var(--forest); color: white; transform: translateY(-8px); box-shadow: 0 20px 40px rgba(52,75,63,.14); }
@@ -675,7 +682,7 @@ footer > div > a:not(.brand) { display: block; margin: 10px 0; font-size: 13px; 
     width: min(100%, 520px);
     height: auto;
     min-height: 0;
-    aspect-ratio: 4 / 5;
+    aspect-ratio: 1 / 1;
     margin-top: 56px;
     opacity: 1;
     transform: none;

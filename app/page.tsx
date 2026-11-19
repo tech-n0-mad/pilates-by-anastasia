@@ -106,7 +106,7 @@ export default function Home() {
             <p>Чтобы бороться с этим состоянием, я пошла на пилатес. И мне настолько понравился эффект, что я решила стать инструктором и делиться методом с другими.</p>
           </div>
           <div className="credential">
-            <a href="https://www.pilates.com/pilates-certification/" target="_blank" rel="noreferrer">Balanced Body® ↗</a>
+            <a href="https://www.pilates.com/pilates-certification/" target="_blank" rel="noreferrer">Balanced Body® <span className="externalArrow" aria-hidden="true">{"\u2197\uFE0E"}</span></a>
             <p>Обучение по программе Mat Pilates, 2026</p>
           </div>
           <div className="studyList">
@@ -144,7 +144,7 @@ export default function Home() {
           <div className="sectionHeading scheduleInfo">
             <h2>Расписание и цены</h2>
             <p>Занятия проходят два раза в неделю: по вторникам и субботам. Участие бесплатное — нужен только коврик, Google Meet и час свободного времени.</p>
-            <p className="supportCopy">Если занятия вам нравятся, вы можете поддержать меня и угостить кофе через Buy Me a Coffee. <a className="textLink supportButton" href="https://buymeacoffee.com/pilates_by_anastasia" target="_blank" rel="noreferrer">Угостить кофе <span>↗</span></a></p>
+            <p className="supportCopy">Если занятия вам нравятся, вы можете поддержать меня и угостить кофе через Buy Me a Coffee. <a className="textLink supportButton" href="https://buymeacoffee.com/pilates_by_anastasia" target="_blank" rel="noreferrer">Угостить кофе <span className="externalArrow" aria-hidden="true">{"\u2197\uFE0E"}</span></a></p>
           </div>
         </div>
         <div className="priceGrid">
@@ -173,11 +173,11 @@ export default function Home() {
           <div>
             <h4>Запись на занятия</h4>
             <a href="#email-booking">На сайте</a>
-            <a href="https://t.me/PilatesByAnastasiaBot?start=booking">В Telegram ↗</a>
+            <a href="https://t.me/PilatesByAnastasiaBot?start=booking">В Telegram <span className="externalArrow" aria-hidden="true">{"\u2197\uFE0E"}</span></a>
           </div>
           <div>
             <h4>Полезные ссылки</h4>
-            <a href="https://buymeacoffee.com/pilates_by_anastasia" target="_blank" rel="noreferrer">Угостить инструктора кофе ↗</a>
+            <a href="https://buymeacoffee.com/pilates_by_anastasia" target="_blank" rel="noreferrer">Угостить инструктора кофе <span className="externalArrow" aria-hidden="true">{"\u2197\uFE0E"}</span></a>
             <a href="/privacy">Политика конфиденциальности</a>
           </div>
         </div>
