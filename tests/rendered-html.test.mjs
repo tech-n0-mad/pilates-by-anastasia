@@ -78,14 +78,14 @@ test("editorial header mark and updated approach copy are present", async () => 
   assert.match(css, /\.brandWord/);
   assert.match(css, /\.brandBy::before/);
   assert.match(page, /Мой подход — плавные занятия с понятной структурой/);
-  assert.match(page, /Упражнения сгруппированы по исходному положению/);
+  assert.match(page, /Упражнения сгруппированы так, чтобы занятие проходило эффективно/);
   assert.match(page, /Под ваш уровень/);
   assert.match(page, /Внимание к технике/);
   assert.match(page, /Плавный флоу/);
   assert.match(page, /<h2>Обо мне<\/h2>/);
   assert.match(page, /Привет, я Настя/);
   assert.doesNotMatch(page, /теперь веду занятия — онлайн и в Кракове/);
-  assert.doesNotMatch(page, /Упражнения сгруппированы по исходному положению,<br \/>/);
+  assert.doesNotMatch(page, /Упражнения сгруппированы так,<br \/>/);
   assert.doesNotMatch(css, /\.benefit h3 \{ text-align: center/);
   assert.match(css, /\.benefit p \{[^}]*font-size: 16px/);
   assert.match(page, /Здоровая спина/);
