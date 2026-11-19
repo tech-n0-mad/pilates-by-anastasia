@@ -37,7 +37,7 @@ summary:focus-visible {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  padding: 21px 4vw;
+  padding: 13px 4vw;
   font-size: 13px;
   background: rgba(245, 240, 232, .9);
   border-bottom: 1px solid rgba(39, 53, 47, .08);
@@ -81,8 +81,8 @@ summary:focus-visible {
 .hero {
   position: relative;
   min-height: 820px;
-  height: min(94svh, 900px);
-  max-height: 900px;
+  height: auto;
+  max-height: none;
   overflow: hidden;
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -131,7 +131,19 @@ h2 { font-size: clamp(38px, 4vw, 58px); }
 .secondary { border: 1px solid var(--forest); background: transparent; color: var(--forest); }
 .textLink { font-size: 14px; }
 .heroActions .textLink { font-size: 16px; }
-.heroVisual { position: absolute; left: 75%; top: calc(50% + 36px); width: min(38vw, 650px); height: min(72vw, 700px); min-height: 620px; transform: translate(-50%, -50%); }
+.heroVisual {
+  position: relative;
+  justify-self: center;
+  width: min(100%, 520px);
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 4 / 5;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50% 50% 5% 5%;
+  box-shadow: 0 28px 70px rgba(52,75,63,.12);
+}
 .heroIllustration {
   position: absolute;
   inset: 0;
@@ -139,8 +151,7 @@ h2 { font-size: clamp(38px, 4vw, 58px); }
   height: 100%;
   object-fit: cover;
   object-position: center 45%;
-  border-radius: 50% 50% 5% 5%;
-  box-shadow: 0 28px 70px rgba(52,75,63,.12);
+  border-radius: 0;
 }
 section[id], #email-booking { scroll-margin-top: 112px; }
 
@@ -219,7 +230,20 @@ section[id], #email-booking { scroll-margin-top: 112px; }
 .telegramButton { background: #668f83; }
 .calendar { border-radius: 18px; background: var(--paper); padding: 30px; box-shadow: 0 25px 70px rgba(70,53,43,.12); }
 .calendarHead { display: flex; justify-content: space-between; align-items: center; padding-bottom: 22px; }
-.calendarHead button { border: 0; background: transparent; cursor: pointer; }
+.calendarHead button {
+  padding: 0;
+  border: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  color: var(--ink);
+  -webkit-text-fill-color: currentColor;
+  font-family: "Avenir Next", "Segoe UI", Arial, sans-serif;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+}
 .calendarHead button:disabled { cursor: default; opacity: .25; }
 .slotGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .slot { display: flex; flex-direction: column; align-items: center; padding: 19px 8px; border: 1px solid var(--line); border-radius: 10px; background: transparent; cursor: pointer; transition: .2s ease; }
@@ -639,10 +663,32 @@ footer > div > a:not(.brand) { display: block; margin: 10px 0; font-size: 13px; 
 @media (max-width: 900px) {
   .nav { grid-template-columns: 1fr auto; }
   .nav nav { display: none; }
-  .hero { min-height: 850px; height: auto; grid-template-columns: 1fr; padding-top: 150px; }
-  .heroCopy { align-self: start; }
-  .heroVisual { position: absolute; left: auto; top: auto; right: -7%; bottom: 0; width: 70%; height: 54%; min-height: 0; opacity: .6; transform: none; }
-  .heroIllustration { border-radius: 50% 0 0 0; }
+  .hero { min-height: 0; height: auto; max-height: none; grid-template-columns: 1fr; padding: 150px 7vw 90px; }
+  .heroCopy { min-width: 0; align-self: start; }
+  .heroVisual {
+    position: relative;
+    left: auto;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    justify-self: center;
+    width: min(100%, 520px);
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 4 / 5;
+    margin-top: 56px;
+    opacity: 1;
+    transform: none;
+  }
+  .desktopBreak { display: none; }
+  .calendarHead button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    border-radius: 50%;
+  }
   .intro, .about, .booking { grid-template-columns: 1fr; }
   .benefits, .priceGrid { grid-template-columns: 1fr; }
   .benefit { min-height: 330px; }
@@ -652,32 +698,37 @@ footer > div > a:not(.brand) { display: block; margin: 10px 0; font-size: 13px; 
 }
 
 @media (max-width: 580px) {
-  .nav { padding: 22px 20px; }
+  .nav { padding: 13px 20px; }
   .navCta { font-size: 11px; }
   .navBrand { min-width: 0; }
   .brandWord { font-size: 25px; }
   .brandBy { font-size: 7px; letter-spacing: .22em; }
   .brandBy::before { width: 44px; }
-  .hero { min-height: 760px; padding: 130px 20px 70px; }
-  h1 { font-size: 53px; }
+  .hero { padding: 112px 20px 68px; }
+  .hero h1 { font-size: clamp(36px, 11.5vw, 48px); line-height: 1; }
   .heroText { font-size: 16px; }
   .heroActions { align-items: flex-start; flex-direction: column; gap: 18px; }
-  .heroVisual { width: 100%; right: -30%; opacity: .42; }
-  .section { padding: 85px 20px; }
+  .heroActions .primary { width: 100%; }
+  .heroVisual { width: min(100%, 520px); margin-top: 42px; }
+  .section { padding: 68px 20px; }
   .intro { gap: 35px; }
   .benefits { padding-top: 0; }
-  .benefit { padding: 25px; }
+  .benefit { min-height: 285px; padding: 25px; }
   .about { gap: 55px; }
   .credential { grid-template-columns: 1fr; gap: 10px; }
   .studyList { grid-template-columns: 1fr; }
   .priceGrid { gap: 12px; }
-  .calendar { margin: 0 -10px; padding: 18px 12px; }
-  .slotGrid { gap: 4px; }
-  .slot { padding: 13px 3px; }
-  .slot small { font-size: 8px; }
-  footer { grid-template-columns: 1fr 1fr; padding: 70px 20px 110px; }
-  .footerBrand { grid-column: 1 / -1; }
-  .footerLinks { grid-template-columns: 1fr 1fr; gap: 24px; }
+  .bookingActions { max-width: none; }
+  .bookingActions .button { width: 100%; }
+  .calendar { margin: 0; padding: 18px 12px; }
+  .calendarHead { gap: 8px; padding-bottom: 18px; }
+  .calendarHead strong { flex: 1; font-size: 14px; text-align: center; }
+  .slotGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .slot { min-height: 142px; padding: 14px 8px; }
+  .slot small { min-height: 0; font-size: 10px; }
+  footer { grid-template-columns: 1fr; padding: 62px 20px 96px; }
+  .footerBrand { grid-column: auto; }
+  .footerLinks { grid-template-columns: 1fr; gap: 28px; }
   .jobStatus { display: grid; }
   .jobStatus > div:last-child { justify-items: start; text-align: left; }
   .copyright { left: 20px; }
@@ -695,6 +746,16 @@ footer > div > a:not(.brand) { display: block; margin: 10px 0; font-size: 13px; 
   .classSessionActions { grid-template-columns: 1fr; align-items: start; }
   .classCancelPanel { width: 100%; min-width: 0; }
   .adminToast { right: 16px; bottom: 16px; max-width: calc(100vw - 32px); }
+}
+
+@media (max-width: 360px) {
+  .nav { gap: 12px; padding-inline: 16px; }
+  .navCta { min-width: 104px; padding-inline: 12px; }
+  .brandWord { font-size: 23px; }
+  .hero { padding-inline: 16px; }
+  .section { padding-inline: 16px; }
+  .calendar { margin-inline: -4px; padding-inline: 10px; }
+  .calendarHead strong { font-size: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

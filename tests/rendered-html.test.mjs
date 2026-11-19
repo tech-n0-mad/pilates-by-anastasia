@@ -56,8 +56,7 @@ test("landing header, hero, about copy, and favicon use the Pilates brand", asyn
   assert.match(css, /\.heroActions \.textLink \{ font-size: 16px/);
   assert.match(css, /\.supportButton[^}]*color: var\(--ink\); font-size: inherit/);
   assert.match(css, /grid-template-columns: 1fr 1fr;\n  gap: 0;/);
-  assert.match(css, /\.heroVisual \{ position: absolute; left: 75%; top: calc\(50% \+ 36px\); width: min\(38vw, 650px\)/);
-  assert.match(css, /transform: translate\(-50%, -50%\);/);
+  assert.match(css, /\.heroVisual \{[\s\S]*position: relative;[\s\S]*width: min\(100%, 520px\);[\s\S]*aspect-ratio: 4 \/ 5;[\s\S]*overflow: hidden;/);
   assert.match(css, /object-position: center 45%/);
   assert.match(css, /\.portraitShape \{[\s\S]*border-radius: 32px/);
   assert.match(css, /\.portraitShape \{[\s\S]*width: min\(100%, 520px\);[\s\S]*aspect-ratio: 4 \/ 5;/);
