@@ -134,7 +134,7 @@ h2 { font-size: clamp(38px, 4vw, 58px); }
 .heroVisual {
   position: relative;
   justify-self: center;
-  width: min(100%, 520px);
+  width: min(100%, 650px);
   height: auto;
   min-height: 0;
   aspect-ratio: 1 / 1;
@@ -679,7 +679,7 @@ footer > div > a:not(.brand) { display: block; margin: 10px 0; font-size: 13px; 
     right: auto;
     bottom: auto;
     justify-self: center;
-    width: min(100%, 520px);
+    width: min(100%, 650px);
     height: auto;
     min-height: 0;
     aspect-ratio: 1 / 1;
@@ -716,7 +716,7 @@ footer > div > a:not(.brand) { display: block; margin: 10px 0; font-size: 13px; 
   .heroText { font-size: 16px; }
   .heroActions { align-items: flex-start; flex-direction: column; gap: 18px; }
   .heroActions .primary { width: 100%; }
-  .heroVisual { width: min(100%, 520px); margin-top: 42px; }
+  .heroVisual { width: min(100%, 650px); margin-top: 42px; }
   .section { padding: 68px 20px; }
   .intro { gap: 35px; }
   .benefits { padding-top: 0; }
