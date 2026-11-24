@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { buildUpcomingSlots, getSessionId, type ScheduleSlot } from "@/lib/schedule";
+import { useEffect, useRef, useState } from "react";
+import { buildUpcomingSlots, getSessionId, getValidSlot, type ScheduleSlot } from "@/lib/schedule";
 
 const monthFormatter = new Intl.DateTimeFormat("ru-RU", {
   month: "long",
@@ -22,7 +22,7 @@ function asDate(value: string): Date {
 }
 
 export default function BookingSection() {
-  const slots = useMemo(() => buildUpcomingSlots(), []);
+  const [slots, setSlots] = useState(() => buildUpcomingSlots());
   const [selectedSlot, setSelectedSlot] = useState(0);
   const [schedulePage, setSchedulePage] = useState(0);
   const [cancelledSessions, setCancelledSessions] = useState<Set<string>>(new Set());
@@ -52,6 +52,32 @@ export default function BookingSection() {
         ? `${capitalise(monthFormatter.format(rangeEnd))}, ${rangeStart.getUTCDate()}–${rangeEnd.getUTCDate()}`
         : `${capitalise(monthFormatter.format(rangeStart))} ${rangeStart.getUTCDate()} — ${capitalise(monthFormatter.format(rangeEnd))} ${rangeEnd.getUTCDate()}`
       : "Ближайшие 30 дней";
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      clearTimeout(timer);
+      const next = buildUpcomingSlots();
+      if (JSON.stringify(next) !== JSON.stringify(slots)) {
+        setSlots(next);
+        setSelectedSlot((current) => {
+          const previous = slots[current];
+          const index = next.findIndex((slot) =>
+            slot.date === previous?.date && slot.classType === previous?.classType,
+          );
+          return Math.max(0, index);
+        });
+        setSchedulePage((current) => Math.min(current, Math.max(0, Math.ceil(next.length / slotsPerPage) - 1)));
+      }
+      timer = setTimeout(refresh, 60_000 - Date.now() % 60_000);
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [slots]);
 
   useEffect(() => {
     let active = true;
@@ -120,6 +146,7 @@ export default function BookingSection() {
   function chooseSlot(index: number) {
     const slot = slots[index];
     if (!slot || cancelledSessions.has(getSessionId(slot.date, slot.classType))) return;
+    if (!getValidSlot(slot.date, slot.classType)) return;
     setSelectedSlot(index);
     setState({ status: "idle" });
   }
@@ -143,6 +170,9 @@ export default function BookingSection() {
     const form = event.currentTarget;
     const data = new FormData(form);
     try {
+      if (!selected || !getValidSlot(selected.date, selected.classType)) {
+        throw new Error("Это занятие недоступно для записи");
+      }
       const response = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
