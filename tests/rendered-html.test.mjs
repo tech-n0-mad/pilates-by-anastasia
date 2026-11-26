@@ -350,7 +350,7 @@ test("Telegram uses a compact schedule flow and safe bot menu", async () => {
   assert.match(telegram, /editMessageText/);
   assert.doesNotMatch(telegram, /command: "start"/);
   assert.match(bookings, /telegram_user_id = \?/);
-  assert.match(bookings, /existing\?\.status === "booked"/);
+  assert.match(webhook, /result\.duplicate \? "Вы уже записаны" : "Запись подтверждена"/);
   assert.match(outbox, /Мои записи/);
   assert.match(outbox, /Добавить в календарь/);
   assert.doesNotMatch(outbox, /Telegram-канал/);

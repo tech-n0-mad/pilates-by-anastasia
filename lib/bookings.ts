@@ -115,14 +115,6 @@ export async function createBooking(
   if (!secret || secret.length < 32) {
     throw new Error("Сервис записи ещё настраивается");
   }
-  const existing = await db
-    .prepare("SELECT status FROM bookings WHERE id = ?")
-    .bind(id)
-    .first<{ status: string }>();
-  if (existing?.status === "booked") {
-    return { id, duplicate: true, slot };
-  }
-
   const nonce = createNonce();
   const nonceHash = await sha256(nonce);
   const cancelToken = await createCancellationToken(id, nonce, secret);
@@ -151,8 +143,9 @@ export async function createBooking(
           class_time, timezone, status, cancellation_kind,
           attendance_status, attendance_marked_at, cancellation_nonce_hash,
           created_at, updated_at, cancelled_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Europe/Warsaw', 'booked', NULL,
-          'unmarked', NULL, ?, ?, ?, NULL)
+        ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Europe/Warsaw', 'booked', NULL,
+          'unmarked', NULL, ?, ?, ?, NULL
+        FROM class_sessions WHERE id = ? AND status = 'scheduled'
         ON CONFLICT(id) DO UPDATE SET
           session_id = excluded.session_id,
           source = excluded.source,
@@ -166,7 +159,8 @@ export async function createBooking(
           attendance_marked_at = NULL,
           cancellation_nonce_hash = excluded.cancellation_nonce_hash,
           updated_at = excluded.updated_at,
-          cancelled_at = NULL`,
+          cancelled_at = NULL
+        WHERE bookings.status = 'cancelled'`,
       )
       .bind(
         id,
@@ -183,22 +177,23 @@ export async function createBooking(
         nonceHash,
         now,
         now,
+        session.id,
       ),
   ];
 
   if (input.source === "email" && email) {
     statements.push(
-      outboxStatement(db, id, "email", email, "booking_confirmation", notification, now),
+      outboxStatement(db, id, "email", email, "booking_confirmation", notification, now, nonceHash),
     );
   } else if (input.telegramChatId) {
     statements.push(
-      outboxStatement(db, id, "telegram", input.telegramChatId, "booking_confirmation", notification, now),
+      outboxStatement(db, id, "telegram", input.telegramChatId, "booking_confirmation", notification, now, nonceHash),
     );
   }
 
   if (env.ADMIN_EMAIL) {
     statements.push(
-      outboxStatement(db, id, "email", env.ADMIN_EMAIL, "admin_booking", notification, now),
+      outboxStatement(db, id, "email", env.ADMIN_EMAIL, "admin_booking", notification, now, nonceHash),
     );
   }
   if (env.ADMIN_TELEGRAM_CHAT_ID) {
@@ -211,11 +206,19 @@ export async function createBooking(
         "admin_booking",
         notification,
         now,
+        nonceHash,
       ),
     );
   }
 
-  await db.batch(statements);
+  statements.push(
+    db.prepare("SELECT status FROM class_sessions WHERE id = ?").bind(session.id),
+  );
+  const results = await db.batch<{ status: string }>(statements);
+  if (results.at(-1)?.results[0]?.status !== "scheduled") {
+    throw new Error("Это занятие отменено");
+  }
+  if (!results[0].meta.changes) return { id, duplicate: true, slot };
   return { id, duplicate: false, cancelToken, slot };
 }
 
@@ -227,13 +230,20 @@ function outboxStatement(
   template: NotificationTemplate,
   payload: BookingNotification,
   now: number,
+  bookingNonceHash?: string,
 ): D1PreparedStatement {
+  // In the booking batch, only the request that stored its nonce may enqueue notifications.
+  const values = "?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?";
+  const insert = bookingNonceHash
+    ? `SELECT ${values} FROM bookings
+       WHERE id = ? AND status = 'booked' AND cancellation_nonce_hash = ?`
+    : `VALUES (${values})`;
   return db
     .prepare(
       `INSERT INTO notification_outbox (
         id, booking_id, channel, recipient, template, payload,
         status, attempts, next_attempt_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)`,
+      ) ${insert}`,
     )
     .bind(
       crypto.randomUUID(),
@@ -245,6 +255,7 @@ function outboxStatement(
       now,
       now,
       now,
+      ...(bookingNonceHash ? [bookingId, bookingNonceHash] : []),
     );
 }
 
