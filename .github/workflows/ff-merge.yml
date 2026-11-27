@@ -1,0 +1,130 @@
+name: FF Merge
+
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Open PR number targeting main
+        required: true
+        type: string
+      reviewed_sha:
+        description: Full SHA of the PR commit you reviewed
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ff-merge-main
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      base_sha: ${{ steps.pr.outputs.base_sha }}
+    steps:
+      - name: Verify the reviewed PR
+        id: pr
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pull_request }}
+          REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+        run: |
+          if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ || ! "$REVIEWED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo 'Enter a positive PR number and a full lowercase commit SHA.' >&2
+            exit 1
+          fi
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$REVIEWED_SHA" '
+            .state == "open" and (.draft | not) and .base.ref == "main"
+            and .base.repo.full_name == $repo and .head.repo.full_name == $repo
+            and .head.sha == $sha' <<< "$pr" >/dev/null; then
+            echo 'Expected an open non-draft PR from this repository into main, at the reviewed SHA.' >&2
+            exit 1
+          fi
+          base=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          printf 'base_sha=%s\n' "$base" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v6.0.2
+        with:
+          ref: ${{ inputs.reviewed_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify fast-forward and linear history
+        shell: bash
+        env:
+          BASE_SHA: ${{ steps.pr.outputs.base_sha }}
+          REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+        run: |
+          if [[ "$(git rev-parse HEAD)" != "$REVIEWED_SHA" || "$BASE_SHA" == "$REVIEWED_SHA" ]] ||
+             ! git merge-base --is-ancestor "$BASE_SHA" "$REVIEWED_SHA"; then
+            echo 'Update the PR branch from main and review the new SHA before retrying.' >&2
+            exit 1
+          fi
+          merge_count=$(git rev-list --count --merges "$BASE_SHA..$REVIEWED_SHA")
+          if [[ "$merge_count" != 0 ]]; then
+            echo 'The PR contains merge commits. Rebase it to keep main linear.' >&2
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v6.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+
+  merge:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # This job never checks out or executes code from the PR.
+    steps:
+      - name: Get app token
+        id: app
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.FF_MERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FF_MERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: read
+
+      - name: Advance main to the reviewed SHA
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ inputs.pull_request }}
+          REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+          VERIFIED_BASE_SHA: ${{ needs.verify.outputs.base_sha }}
+        run: |
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$REVIEWED_SHA" '
+            .state == "open" and (.draft | not) and .base.ref == "main"
+            and .base.repo.full_name == $repo and .head.repo.full_name == $repo
+            and .head.sha == $sha' <<< "$pr" >/dev/null; then
+            echo 'The PR changed during verification. Review the current PR before retrying.' >&2
+            exit 1
+          fi
+          base=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$base" != "$VERIFIED_BASE_SHA" ]]; then
+            echo 'main changed during verification. Re-run the workflow against the current main.' >&2
+            exit 1
+          fi
+
+          updated=$(gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" \
+            -f sha="$REVIEWED_SHA" -F force=false --jq .object.sha)
+          if [[ "$updated" != "$REVIEWED_SHA" ]]; then
+            echo 'GitHub did not confirm the expected SHA for main.' >&2
+            exit 1
+          fi
+          printf 'PR #%s fast-forwarded main from `%s` to `%s`.\n' \
+            "$PR_NUMBER" "$base" "$updated" >> "$GITHUB_STEP_SUMMARY"
