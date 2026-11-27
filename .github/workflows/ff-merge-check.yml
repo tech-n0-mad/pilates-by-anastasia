@@ -1,0 +1,64 @@
+name: FF Merge - Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Pull request number to inspect (PR 1 can be used for the first check)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate PR number
+        shell: bash
+        env:
+          PR_NUMBER: ${{ inputs.pull_request }}
+        run: |
+          if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo 'Enter a positive PR number.' >&2
+            exit 1
+          fi
+
+      - name: Get read-only app token
+        id: app
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.FF_MERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FF_MERGE_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: read
+
+      - name: Read PR and compare with main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ inputs.pull_request }}
+        run: |
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" '.base.repo.full_name == $repo and .base.ref == "main"' <<< "$pr" >/dev/null; then
+            echo 'The PR must target main in this repository.' >&2
+            exit 1
+          fi
+          head=$(jq -er '.head.sha' <<< "$pr")
+          base=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          comparison=$(gh api "repos/$GITHUB_REPOSITORY/compare/$base...$head" --jq .status)
+          case "$comparison" in
+            ahead) result='Fast-forward is possible for these two commits.' ;;
+            identical|behind) result='The PR head is already in main.' ;;
+            diverged) result='Fast-forward is not possible. The PR branch needs an update.' ;;
+            *) echo 'Unexpected comparison status.' >&2; exit 1 ;;
+          esac
+          {
+            echo '### FF Merge check'
+            printf '\nPR #%s (%s)\n' "$PR_NUMBER" "$(jq -r '.state' <<< "$pr")"
+            printf '\nPR head: `%s`\n\nmain: `%s`\n\n' "$head" "$base"
+            echo "$result"
+            echo 'This check does not update any branch.'
+          } >> "$GITHUB_STEP_SUMMARY"
