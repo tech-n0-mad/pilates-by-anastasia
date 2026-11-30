@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30
+
+### Changed
+
+- US-006: The website opens in English and can be switched to Russian. The schedule shows the teaching language for each class.
+
 ## 2026-11-26
 
 ### Changed
