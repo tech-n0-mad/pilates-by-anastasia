@@ -15,9 +15,10 @@ export function getSessionId(classDate: string, classType: ClassType): string {
   return `${classDate}_${classType}`;
 }
 
-const SLOT_CONFIG: Record<ClassType, Omit<ScheduleSlot, "date"> & { weekday: number }> = {
+export const CLASS_SCHEDULE: Record<ClassType, Omit<ScheduleSlot, "date"> & { weekday: number; teachingLanguage: "en" | "ru" }> = {
   beginner: {
     weekday: 2,
+    teachingLanguage: "en",
     day: "ВТ",
     time: "19:00",
     classType: "beginner",
@@ -26,6 +27,7 @@ const SLOT_CONFIG: Record<ClassType, Omit<ScheduleSlot, "date"> & { weekday: num
   },
   experienced: {
     weekday: 6,
+    teachingLanguage: "ru",
     day: "СБ",
     time: "09:00",
     classType: "experienced",
@@ -66,7 +68,7 @@ export function buildUpcomingSlots(now = new Date(), days = 30): ScheduleSlot[] 
     const date = new Date(start);
     date.setUTCDate(start.getUTCDate() + offset);
     const weekday = date.getUTCDay();
-    const config = Object.values(SLOT_CONFIG).find((item) => item.weekday === weekday);
+    const config = Object.values(CLASS_SCHEDULE).find((item) => item.weekday === weekday);
     const bookingIsOpen =
       config &&
       (offset > 0 ||
@@ -95,7 +97,7 @@ export function getValidSlot(date: string, classType: ClassType, now = new Date(
 }
 
 export function getClassTitle(classType: ClassType): string {
-  return SLOT_CONFIG[classType].title;
+  return CLASS_SCHEDULE[classType].title;
 }
 
 export function formatClassDate(date: string): string {

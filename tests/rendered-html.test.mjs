@@ -10,44 +10,47 @@ async function source(path) {
 
 test("landing page exposes Telegram and email booking paths", async () => {
   const [page, booking, layout] = await Promise.all([
-    source("app/page.tsx"),
+    source("app/Home.tsx"),
     source("app/BookingSection.tsx"),
-    source("app/layout.tsx"),
+    source("messages/ru.ts"),
   ]);
   const content = `${page}\n${booking}\n${layout}`;
   assert.match(content, /Google Meet/);
   assert.match(content, /Записаться в Telegram/);
   assert.match(content, /Запишитесь прямо на сайте или через бота в Telegram\.\s+Ссылка/);
-  assert.match(content, /Europe\/Warsaw/);
+  assert.match(booking, /WARSAW_TIMEZONE/);
   assert.match(content, /обработку имени и электронной почты/);
-  assert.match(booking, /placeholder="Как к вам обращаться"/);
-  assert.match(booking, /placeholder="На этот адрес придет ссылка на занятие"/);
+  assert.match(booking, /placeholder=\{booking\.form\.namePlaceholder\}/);
+  assert.match(booking, /placeholder=\{booking\.form\.emailPlaceholder\}/);
+  assert.match(layout, /Как к вам обращаться/);
+  assert.match(layout, /На этот адрес придет ссылка на занятие/);
   assert.doesNotMatch(content, /Zoom|демо-форма|hello@example\.com/i);
   assert.doesNotMatch(booking, /Часовой пояс: Europe\/Warsaw/);
   assert.match(page, /href="#about"[\s\S]*href="#method"[\s\S]*href="#classes"/);
-  assert.match(page, /Расписание и цены/);
-  assert.match(page, /ПИЛАТЕС НА МАТЕ · ОНЛАЙН/);
+  assert.match(layout, /Расписание и цены/);
+  assert.match(layout, /ПИЛАТЕС НА МАТЕ · ОНЛАЙН/);
   assert.doesNotMatch(page, /ОНЛАЙН И В КРАКОВЕ/);
   assert.match(page, /buymeacoffee\.com\/pilates_by_anastasia/);
-  assert.match(page, /Если занятия вам нравятся, вы можете поддержать меня и угостить кофе через Buy Me a Coffee\./);
+  assert.match(layout, /Если занятия вам нравятся, вы можете поддержать меня и угостить кофе через Buy Me a Coffee\./);
   assert.doesNotMatch(page, /coffee-pilates-support-transparent\.png/);
   assert.match(page, /className="classesLead"/);
-  assert.match(page, /Мягкая сила/);
-  assert.match(page, /Политика конфиденциальности/);
+  assert.match(layout, /Мягкая сила/);
+  assert.match(layout, /Политика конфиденциальности/);
 });
 
 test("landing header, hero, about copy, and favicon use the Pilates brand", async () => {
-  const [page, css, layout] = await Promise.all([
-    source("app/page.tsx"),
+  const [page, css, layout, copy] = await Promise.all([
+    source("app/Home.tsx"),
     source("app/globals.css"),
-    source("app/layout.tsx"),
+    source("app/SiteLayout.tsx"),
+    source("messages/ru.ts"),
   ]);
-  assert.match(page, />Подход<\/a>/);
-  assert.match(page, /Расписание и цены/);
-  assert.match(page, /помогает чувствовать/);
+  assert.match(copy, /approach: "Подход"/);
+  assert.match(copy, /Расписание и цены/);
+  assert.match(copy, /помогает чувствовать/);
   assert.doesNotMatch(page, /className="heroFoot"/);
-  assert.match(page, /Я работаю в IT/);
-  assert.match(page, /Обучение по программе Mat Pilates, 2026/);
+  assert.match(copy, /Я работаю в IT/);
+  assert.match(copy, /Обучение по программе Mat Pilates, 2026/);
   assert.doesNotMatch(page, /Краков · онлайн по всему миру/);
   assert.match(css, /\.navCta[\s\S]*border-radius: 12px/);
   assert.match(css, /\.nav \{[\s\S]*position: fixed/);
@@ -69,27 +72,28 @@ test("landing header, hero, about copy, and favicon use the Pilates brand", asyn
 });
 
 test("editorial header mark and updated approach copy are present", async () => {
-  const [page, css] = await Promise.all([
-    source("app/page.tsx"),
+  const [page, css, copy] = await Promise.all([
+    source("app/Home.tsx"),
     source("app/globals.css"),
+    source("messages/ru.ts"),
   ]);
   assert.match(page, /className="brandWord">Pilates/);
   assert.match(page, /className="brandBy">by Anastasia/);
   assert.match(css, /\.brandWord/);
   assert.match(css, /\.brandBy::before/);
-  assert.match(page, /Мой подход — плавные занятия с понятной структурой/);
-  assert.match(page, /Упражнения сгруппированы так, чтобы занятие проходило эффективно/);
-  assert.match(page, /Под ваш уровень/);
-  assert.match(page, /Внимание к технике/);
-  assert.match(page, /Плавный флоу/);
-  assert.match(page, /<h2>Обо мне<\/h2>/);
-  assert.match(page, /Привет, я Настя/);
+  assert.match(copy, /Мой подход — плавные занятия с понятной структурой/);
+  assert.match(copy, /Упражнения сгруппированы так, чтобы занятие проходило эффективно/);
+  assert.match(copy, /Под ваш уровень/);
+  assert.match(copy, /Внимание к технике/);
+  assert.match(copy, /Плавный флоу/);
+  assert.match(copy, /title: "Обо мне"/);
+  assert.match(copy, /Привет, я Настя/);
   assert.doesNotMatch(page, /теперь веду занятия — онлайн и в Кракове/);
   assert.doesNotMatch(page, /Упражнения сгруппированы так,<br \/>/);
   assert.doesNotMatch(css, /\.benefit h3 \{ text-align: center/);
   assert.match(css, /\.benefit p \{[^}]*font-size: 16px/);
-  assert.match(page, /Здоровая спина/);
-  assert.match(page, /Все тело/);
+  assert.match(copy, /Здоровая спина/);
+  assert.match(copy, /Все тело/);
 });
 
 test("notification providers share the same contract", async () => {
@@ -139,7 +143,7 @@ test("class sessions support cancellation and attendance", async () => {
   assert.match(attendanceManager, /fetch\("\/api\/admin\/classes\/attendance"/);
   assert.match(attendanceRoute, /application\/json/);
   assert.match(detailPage, /Причина или пояснение/);
-  assert.match(booking, /Занятие отменено/);
+  assert.match(booking, /schedule\.slot\.cancelled/);
   assert.match(scheduleApi, /getSessionOverrides/);
   for (const route of [cancelRoute, attendanceRoute]) {
     assert.match(route, /getAuthorizedAdmin/);
@@ -150,7 +154,7 @@ test("class sessions support cancellation and attendance", async () => {
 test("cancellation is signed and only mutates through POST", async () => {
   const [security, page, route] = await Promise.all([
     source("lib/security.ts"),
-    source("app/booking/cancel/page.tsx"),
+    source("app/CancelBookingPage.tsx"),
     source("app/api/bookings/cancel/route.ts"),
   ]);
   assert.match(security, /HMAC/);
@@ -304,7 +308,7 @@ test("launch safeguards protect the form and expose automation health", async ()
     source("app/api/cron/calendar-sync/route.ts"),
     source("app/api/cron/data-retention/route.ts"),
     source(".github/workflows/data-retention.yml"),
-    source("app/privacy/page.tsx"),
+    source("messages/ru.ts"),
   ]);
   assert.match(protection, /MAX_ATTEMPTS = 6/);
   assert.match(protection, /turnstile\/v0\/siteverify/);

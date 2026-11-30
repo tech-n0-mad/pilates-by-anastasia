@@ -31,7 +31,9 @@ function loadModules(now) {
       fetch() { throw new Error("Unexpected network access"); },
       require(id) {
         if (id === "cloudflare:workers") return { env: { DB: db } };
+        if (id === "@/messages") return load("messages/index");
         if (id.startsWith("@/")) return load(id.slice(2));
+        if (path.startsWith("messages/") && id.startsWith("./")) return load(`messages/${id.slice(2)}`);
         return require(id);
       },
     }, { filename: path });
@@ -62,7 +64,7 @@ for (const [date, classType, utcTime] of boundaries) {
     const { POST } = load("app/api/bookings/route");
     const { createBooking } = load("lib/bookings");
     const BookingSection = load("app/BookingSection", "tsx").default;
-    const firstDisplayedDay = () => renderToStaticMarkup(createElement(BookingSection))
+    const firstDisplayedDay = () => renderToStaticMarkup(createElement(BookingSection, { locale: "ru" }))
       .match(/class="slot [^"]*"[^>]*><span>[^<]+<\/span><strong>(\d+)<\/strong>/)?.[1];
     const before = buildUpcomingSlots();
     assert.ok(getValidSlot(date, classType));

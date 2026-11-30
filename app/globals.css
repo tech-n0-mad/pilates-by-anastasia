@@ -77,6 +77,10 @@ summary:focus-visible {
 .nav nav a:hover::after, .textLink:hover::after { width: 100%; }
 .navCta { justify-self: end; min-width: 118px; padding: 11px 16px; border-radius: 12px; background: var(--forest); color: white; font-size: 14px; font-weight: 500; text-align: center; box-shadow: 0 8px 18px rgba(52,75,63,.14); transition: transform .2s ease, background .2s ease; }
 .navCta:hover { transform: translateY(-2px); background: #2b4035; }
+.navActions { display: flex; justify-self: end; align-items: center; gap: 14px; }
+.languageSwitch { display: flex; gap: 4px; }
+.languageSwitch a { display: grid; place-items: center; min-width: 34px; min-height: 44px; font-size: 13px; }
+.languageSwitch a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 
 .hero {
   position: relative;
@@ -706,6 +710,8 @@ footer > div > a:not(.brand) { display: block; margin: 10px 0; font-size: 13px; 
 
 @media (max-width: 580px) {
   .nav { padding: 13px 20px; }
+  .navActions { gap: 6px; }
+  .languageSwitch { gap: 0; }
   .navCta { font-size: 11px; }
   .navBrand { min-width: 0; }
   .brandWord { font-size: 25px; }

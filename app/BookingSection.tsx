@@ -1,17 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { buildUpcomingSlots, getSessionId, getValidSlot, type ScheduleSlot } from "@/lib/schedule";
-
-const monthFormatter = new Intl.DateTimeFormat("ru-RU", {
-  month: "long",
-  timeZone: "UTC",
-});
-const selectedDateFormatter = new Intl.DateTimeFormat("ru-RU", {
-  day: "numeric",
-  month: "long",
-  timeZone: "UTC",
-});
+import { buildUpcomingSlots, CLASS_SCHEDULE, getSessionId, getValidSlot, WARSAW_TIMEZONE, type ScheduleSlot } from "@/lib/schedule";
+import { dateLocale, messages, type Locale } from "@/messages";
 
 function capitalise(value: string): string {
   return value.slice(0, 1).toUpperCase() + value.slice(1);
@@ -21,7 +12,12 @@ function asDate(value: string): Date {
   return new Date(`${value}T12:00:00Z`);
 }
 
-export default function BookingSection() {
+export default function BookingSection({ locale }: { locale: Locale }) {
+  const { booking, schedule } = messages[locale];
+  const monthFormatter = new Intl.DateTimeFormat(dateLocale[locale], { month: "long", timeZone: "UTC" });
+  const dateFormatter = new Intl.DateTimeFormat(dateLocale[locale], { day: "numeric", month: "long", timeZone: "UTC" });
+  const weekDayFormatter = new Intl.DateTimeFormat(dateLocale[locale], { weekday: "short", timeZone: "UTC" });
+  const slotLanguage = (slot: ScheduleSlot) => schedule.languages[CLASS_SCHEDULE[slot.classType].teachingLanguage];
   const [slots, setSlots] = useState(() => buildUpcomingSlots());
   const [selectedSlot, setSelectedSlot] = useState(0);
   const [schedulePage, setSchedulePage] = useState(0);
@@ -51,7 +47,7 @@ export default function BookingSection() {
       ? rangeStart.getUTCMonth() === rangeEnd.getUTCMonth()
         ? `${capitalise(monthFormatter.format(rangeEnd))}, ${rangeStart.getUTCDate()}–${rangeEnd.getUTCDate()}`
         : `${capitalise(monthFormatter.format(rangeStart))} ${rangeStart.getUTCDate()} — ${capitalise(monthFormatter.format(rangeEnd))} ${rangeEnd.getUTCDate()}`
-      : "Ближайшие 30 дней";
+      : schedule.upcoming;
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -127,6 +123,7 @@ export default function BookingSection() {
       api.render(turnstileContainer.current, {
         sitekey: turnstileSiteKey,
         theme: "light",
+        language: locale,
         callback: (token: string) => setTurnstileToken(token),
         "expired-callback": () => setTurnstileToken(null),
       });
@@ -141,7 +138,7 @@ export default function BookingSection() {
     script.async = true;
     script.onload = render;
     document.head.appendChild(script);
-  }, [turnstileSiteKey]);
+  }, [locale, turnstileSiteKey]);
 
   function chooseSlot(index: number) {
     const slot = slots[index];
@@ -171,12 +168,14 @@ export default function BookingSection() {
     const data = new FormData(form);
     try {
       if (!selected || !getValidSlot(selected.date, selected.classType)) {
-        throw new Error("Это занятие недоступно для записи");
+        setState({ status: "error", message: booking.errors.unavailable });
+        return;
       }
       const response = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          locale,
           name: data.get("name"),
           email: data.get("email"),
           website: data.get("website"),
@@ -187,17 +186,20 @@ export default function BookingSection() {
         }),
       });
       const payload = (await response.json()) as { message?: string; error?: string };
-      if (!response.ok) throw new Error(payload.error ?? "Не удалось создать запись");
+      if (!response.ok) {
+        setState({ status: "error", message: payload.error ?? booking.errors.failed });
+        return;
+      }
       setState({
         status: "success",
-        message: payload.message ?? "Запись подтверждена.",
+        message: payload.message ?? booking.results.fallback,
       });
       form.reset();
       setTurnstileToken(null);
-    } catch (error) {
+    } catch {
       setState({
         status: "error",
-        message: error instanceof Error ? error.message : "Не удалось создать запись",
+        message: booking.errors.failed,
       });
     }
   }
@@ -207,14 +209,11 @@ export default function BookingSection() {
   return (
     <section className="booking section" id="booking">
       <div className="bookingIntro">
-        <h2>Выберите удобное время</h2>
-        <p>
-          Запишитесь прямо на сайте или через бота в Telegram. Ссылка на встречу
-          придёт автоматически.
-        </p>
+        <h2>{booking.title}</h2>
+        <p>{booking.intro}</p>
         <div className="bookingActions">
           <a className="button telegramButton" href="https://t.me/PilatesByAnastasiaBot?start=booking">
-            Записаться в Telegram <span className="externalArrow" aria-hidden="true">{"\u2197\uFE0E"}</span>
+            {booking.telegram} <span className="externalArrow" aria-hidden="true">{"\u2197\uFE0E"}</span>
           </a>
         </div>
       </div>
@@ -223,7 +222,7 @@ export default function BookingSection() {
         <div className="calendarHead">
           <button
             type="button"
-            aria-label="Предыдущие даты"
+            aria-label={schedule.previous}
             disabled={schedulePage === 0}
             onClick={() => changeSchedulePage(schedulePage - 1)}
           >
@@ -232,7 +231,7 @@ export default function BookingSection() {
           <strong>{rangeLabel}</strong>
           <button
             type="button"
-            aria-label="Следующие даты"
+            aria-label={schedule.next}
             disabled={schedulePage === maxSchedulePage}
             onClick={() => changeSchedulePage(schedulePage + 1)}
           >
@@ -257,14 +256,15 @@ export default function BookingSection() {
                 disabled={cancelled}
                 aria-label={
                   cancelled
-                    ? `${slot.title}, ${slot.date}, занятие отменено`
+                    ? `${schedule.names[slot.classType]}, ${dateFormatter.format(date)}, ${slot.time}, ${slotLanguage(slot)}, ${schedule.slot.cancelled}`
                     : undefined
                 }
               >
-                <span>{slot.day}</span>
+                <span>{weekDayFormatter.format(date)}</span>
                 <strong>{date.getUTCDate()}</strong>
                 <b>{slot.time}</b>
-                <small>{cancelled ? "Занятие отменено" : slot.level}</small>
+                <small>{cancelled ? schedule.slot.cancelled : schedule.slot.level}</small>
+                <small>{slotLanguage(slot)}</small>
               </button>
             );
           })}
@@ -272,53 +272,56 @@ export default function BookingSection() {
 
         {selectedCancelled ? (
           <div className="cancelledBookingNotice" role="status">
-            <strong>Это занятие отменено</strong>
-            <p>Выберите другую доступную дату в расписании.</p>
+            <strong>{booking.cancelled.title}</strong>
+            <p>{booking.cancelled.text}</p>
           </div>
         ) : (
         <form className="bookingForm" onSubmit={submitBooking}>
           <p>
-            Вы выбрали:{" "}
+            {booking.selected}{" "}
             <strong>
-              {selected.day}, {selectedDateFormatter.format(asDate(selected.date))} · {selected.time} (Europe/Warsaw)
+              {weekDayFormatter.format(asDate(selected.date))}, {dateFormatter.format(asDate(selected.date))} · {selected.time} ({WARSAW_TIMEZONE}) · {slotLanguage(selected)}
             </strong>
           </p>
           <label>
-            <span>Ваше имя</span>
+            <span>{booking.form.name}</span>
             <input
               required
               autoComplete="name"
               name="name"
               minLength={2}
               maxLength={100}
-              placeholder="Как к вам обращаться"
+              placeholder={booking.form.namePlaceholder}
+              onInvalid={(event) => event.currentTarget.setCustomValidity(booking.errors.invalidName)}
+              onInput={(event) => event.currentTarget.setCustomValidity("")}
             />
           </label>
           <label>
-            <span>Адрес электронной почты</span>
+            <span>{booking.form.email}</span>
             <input
               required
               autoComplete="email"
               type="email"
               name="email"
               maxLength={254}
-              placeholder="На этот адрес придет ссылка на занятие"
+              placeholder={booking.form.emailPlaceholder}
+              onInvalid={(event) => event.currentTarget.setCustomValidity(booking.errors.invalidEmail)}
+              onInput={(event) => event.currentTarget.setCustomValidity("")}
             />
           </label>
           <label className="honeypot" aria-hidden="true">
-            <span>Сайт</span>
+            <span>{booking.form.website}</span>
             <input name="website" tabIndex={-1} autoComplete="off" />
           </label>
           <label className="consent">
-            <input required type="checkbox" name="consent" value="yes" />
-            <span>
-              Соглашаюсь на обработку имени и электронной почты для организации занятия
-              и связанных с ним уведомлений.
-            </span>
+            <input required type="checkbox" name="consent" value="yes"
+              onInvalid={(event) => event.currentTarget.setCustomValidity(booking.errors.consent)}
+              onInput={(event) => event.currentTarget.setCustomValidity("")} />
+            <span>{booking.form.consent}</span>
           </label>
           {turnstileSiteKey && <div className="turnstile" ref={turnstileContainer} />}
           <button className="button dark" type="submit" disabled={state.status === "sending"}>
-            {state.status === "sending" ? "Записываем…" : "Записаться"} <span className="externalArrow" aria-hidden="true">{"\u2197\uFE0E"}</span>
+            {state.status === "sending" ? booking.form.sending : booking.form.submit} <span className="externalArrow" aria-hidden="true">{"\u2197\uFE0E"}</span>
           </button>
           {state.status === "success" && (
             <p className="success" role="status">{state.message}</p>
