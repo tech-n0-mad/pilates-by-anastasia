@@ -1,4 +1,5 @@
 import type { BookingSource } from "@/lib/bookings";
+import { BookingError } from "@/lib/booking-error";
 import type { BookingNotification } from "@/lib/notifications";
 import { requireDb, type RuntimeEnv } from "@/lib/runtime-env";
 import {
@@ -95,7 +96,7 @@ export async function ensureScheduledSession(
     .bind(id)
     .first<{ status: ClassSessionStatus; meet_url: string | null }>();
   if (session?.status === "cancelled") {
-    throw new Error("Это занятие отменено");
+    throw new BookingError("cancelled");
   }
   return { id, meetUrl: session?.meet_url ?? undefined };
 }

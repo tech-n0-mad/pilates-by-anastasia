@@ -2,6 +2,8 @@ import type { RuntimeEnv } from "@/lib/runtime-env";
 import { isCalendarEnabled, requireDb } from "@/lib/runtime-env";
 import { createCancellationToken, createNonce, sha256 } from "@/lib/security";
 import { ensureScheduledSession } from "@/lib/class-sessions";
+import { BookingError } from "@/lib/booking-error";
+import { sitePath, type Locale } from "@/messages";
 import { formatTelegramDate, getClassTitle, getValidSlot, type ClassType, type ScheduleSlot } from "@/lib/schedule";
 import type { BookingNotification, NotificationTemplate } from "@/lib/notifications";
 
@@ -9,6 +11,7 @@ export type BookingSource = "email" | "telegram";
 
 export type CreateBookingInput = {
   source: BookingSource;
+  locale?: Locale;
   name: string;
   email?: string;
   telegramUserId?: string;
@@ -94,15 +97,15 @@ export async function createBooking(
 ): Promise<BookingResult> {
   const db = requireDb(env);
   const name = cleanName(input.name);
-  if (name.length < 2) throw new Error("Укажите имя");
+  if (name.length < 2) throw new BookingError("invalidName");
 
   const slot = getValidSlot(input.classDate, input.classType);
-  if (!slot) throw new Error("Это занятие недоступно для записи");
+  if (!slot) throw new BookingError("unavailable");
   const session = await ensureScheduledSession(env, slot);
 
   const email = input.email ? normalizeEmail(input.email) : undefined;
   if (input.source === "email" && (!email || !validEmail(email))) {
-    throw new Error("Укажите корректный email");
+    throw new BookingError("invalidEmail");
   }
   if (input.source === "telegram" && (!input.telegramUserId || !input.telegramChatId)) {
     throw new Error("Не удалось определить пользователя Telegram");
@@ -113,7 +116,7 @@ export async function createBooking(
   const id = (await sha256(`${identityKey}|${slot.date}|${slot.classType}`)).slice(0, 40);
   const secret = env.CANCEL_TOKEN_SECRET;
   if (!secret || secret.length < 32) {
-    throw new Error("Сервис записи ещё настраивается");
+    throw new BookingError("notConfigured");
   }
   const nonce = createNonce();
   const nonceHash = await sha256(nonce);
@@ -130,7 +133,7 @@ export async function createBooking(
     classTime: slot.time,
     timezone: "Europe/Warsaw",
     meetUrl: meetingUrl(env, slot.classType, session.meetUrl),
-    cancelUrl: `${input.origin}/booking/cancel?token=${encodeURIComponent(cancelToken)}`,
+    cancelUrl: `${input.origin}${sitePath(input.locale ?? "en", "/booking/cancel")}?token=${encodeURIComponent(cancelToken)}`,
     calendarUrl: `${input.origin}/api/bookings/calendar?token=${encodeURIComponent(cancelToken)}`,
   };
 
@@ -216,7 +219,7 @@ export async function createBooking(
   );
   const results = await db.batch<{ status: string }>(statements);
   if (results.at(-1)?.results[0]?.status !== "scheduled") {
-    throw new Error("Это занятие отменено");
+    throw new BookingError("cancelled");
   }
   if (!results[0].meta.changes) return { id, duplicate: true, slot };
   return { id, duplicate: false, cancelToken, slot };

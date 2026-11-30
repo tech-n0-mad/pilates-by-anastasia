@@ -54,7 +54,7 @@ export async function verifyCancellationToken(
   secret: string,
 ): Promise<{ bookingId: string; nonce: string } | null> {
   const [bookingId, nonce, signature, extra] = token.split(".");
-  if (!bookingId || !nonce || !signature || extra) return null;
+  if (!bookingId || !nonce || !signature || extra || !/^[A-Za-z0-9_-]{43}$/u.test(signature)) return null;
 
   const payload = `${bookingId}.${nonce}`;
   const expected = await hmac(secret, payload);

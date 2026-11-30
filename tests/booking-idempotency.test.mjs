@@ -247,3 +247,81 @@ test("email API and Telegram webhook report concurrent duplicates with separate 
   assert.equal((await telegramRequest("confirm", confirmAction)).status, 200);
   assert.equal(await db.prepare("SELECT status FROM bookings WHERE id = ?").bind(telegram.id).first("status"), "cancelled");
 });
+
+test("website booking locale controls feedback and cancellation links, not booking identity", { timeout: 30_000 }, async (t) => {
+  const db = await localDb(t);
+  const env = { DB: db, CANCEL_TOKEN_SECRET: "local-test-secret-not-for-production" };
+  const load = loadBookingModules(env);
+  const { POST: book } = load("@/app/api/bookings/route");
+  const { POST: cancel } = load("@/app/api/bookings/cancel/route");
+  const { GET: publicSchedule } = load("@/app/api/schedule/route");
+  const { cancelClassSession } = load("@/lib/class-sessions");
+  const { messages } = load("@/messages");
+  const { buildUpcomingSlots, getSessionId } = load("@/lib/schedule");
+  const [{ date: classDate, classType }, other] = buildUpcomingSlots();
+
+  function submit(locale, email, changes = {}) {
+    return book(new Request("https://example.test/api/bookings", {
+      method: "POST",
+      headers: { "cf-connecting-ip": locale === "en" ? "192.0.2.1" : "192.0.2.2" },
+      body: JSON.stringify({ locale, email, name: "Test Person", consent: true, classDate, classType, ...changes }),
+    }));
+  }
+  async function confirmationUrl(id) {
+    const payload = await db.prepare("SELECT payload FROM notification_outbox WHERE booking_id = ? AND template = 'booking_confirmation'").bind(id).first("payload");
+    return new URL(JSON.parse(payload).cancelUrl);
+  }
+  async function submitCancellation(url, locale) {
+    const form = new URLSearchParams({ token: url.searchParams.get("token") });
+    if (locale) form.set("locale", locale);
+    const response = await cancel(new Request("https://example.test/api/bookings/cancel", { method: "POST", body: form }));
+    assert.equal(response.status, 303);
+    return new URL(response.headers.get("location"));
+  }
+
+  for (const locale of ["en", "ru"]) {
+    const { errors, results } = messages[locale].booking;
+    const invalid = await submit(locale, "invalid");
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).error, errors.invalidEmail);
+
+    const email = `${locale}@example.test`;
+    const created = await submit(locale, email);
+    assert.equal(created.status, 201);
+    const { bookingId, message } = await created.json();
+    assert.equal(message, results.confirmed);
+
+    const otherLocale = locale === "en" ? "ru" : "en";
+    const duplicate = await submit(otherLocale, email);
+    assert.equal(duplicate.status, 200);
+    assert.deepEqual(await duplicate.json(), {
+      ok: true, bookingId, duplicate: true, message: messages[otherLocale].booking.results.duplicate,
+    });
+    assert.equal(await db.prepare("SELECT count(*) AS count FROM notification_outbox WHERE booking_id = ?").bind(bookingId).first("count"), 1);
+    const url = await confirmationUrl(bookingId);
+    const expectedPath = locale === "en" ? "/booking/cancel" : "/ru/booking/cancel";
+    assert.equal(url.pathname, expectedPath);
+    const redirect = await submitCancellation(url, locale);
+    assert.equal(redirect.pathname + redirect.search, `${expectedPath}?state=cancelled`);
+    assert.equal(await db.prepare("SELECT status FROM bookings WHERE id = ?").bind(bookingId).first("status"), "cancelled");
+  }
+
+  const legacy = await submit(undefined, "legacy@example.test");
+  assert.equal(legacy.status, 201);
+  const legacyUrl = await confirmationUrl((await legacy.json()).bookingId);
+  assert.equal(legacyUrl.pathname, "/booking/cancel");
+  const legacyRedirect = await submitCancellation(legacyUrl);
+  assert.equal(legacyRedirect.pathname + legacyRedirect.search, "/booking/cancel?state=cancelled");
+
+  const malformed = await submitCancellation(new URL("https://example.test/ru/booking/cancel?token=id.nonce.%25"), "ru");
+  assert.equal(malformed.pathname + malformed.search, "/ru/booking/cancel");
+
+  const cancelledSessionId = getSessionId(other.date, other.classType);
+  assert.equal(await cancelClassSession(env, cancelledSessionId, ""), "cancelled");
+  assert.deepEqual(await (await publicSchedule()).json(), { cancelled: [cancelledSessionId] });
+  for (const locale of ["en", "ru"]) {
+    const rejected = await submit(locale, "cancelled@example.test", { classDate: other.date, classType: other.classType });
+    assert.equal(rejected.status, 400);
+    assert.equal((await rejected.json()).error, messages[locale].booking.errors.cancelled);
+  }
+});
