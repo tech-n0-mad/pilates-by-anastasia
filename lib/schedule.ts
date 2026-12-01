@@ -100,9 +100,9 @@ export function getClassTitle(classType: ClassType): string {
   return CLASS_SCHEDULE[classType].title;
 }
 
-export function formatClassDate(date: string): string {
+export function formatClassDate(date: string, locale = "ru-RU"): string {
   const [year, month, day] = date.split("-").map(Number);
-  return new Intl.DateTimeFormat("ru-RU", {
+  return new Intl.DateTimeFormat(locale, {
     weekday: "long",
     day: "numeric",
     month: "long",

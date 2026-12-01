@@ -24,7 +24,7 @@ function loadBookingModules(env, fetch = () => { throw new Error("External deliv
     });
     vm.runInNewContext(outputText, {
       module: loaded, exports: loaded.exports, require: (id) => load(id, file),
-      Error, crypto, TextEncoder, btoa, atob, URL,
+      Error, crypto, TextEncoder, btoa, atob, URL, URLSearchParams,
       Request, Response, fetch,
     }, { filename: path });
     return loaded.exports;
@@ -46,7 +46,7 @@ function concurrentDb(db) {
   };
 }
 
-async function localDb(t) {
+async function localDb(t, beforeLocaleMigration) {
   const runtime = new Miniflare({
     modules: true,
     script: "export default { fetch() { return new Response(null); } };",
@@ -58,6 +58,7 @@ async function localDb(t) {
   const directory = new URL("../drizzle/", import.meta.url);
   const migrations = (await readdir(directory)).filter((file) => file.endsWith(".sql")).sort();
   for (const file of migrations) {
+    if (file.startsWith("0004_")) await beforeLocaleMigration?.(db);
     const sql = await readFile(new URL(file, directory), "utf8");
     await db.batch(sql.split("--> statement-breakpoint").map((part) => db.prepare(part.trim())));
   }
@@ -298,6 +299,7 @@ test("website booking locale controls feedback and cancellation links, not booki
       ok: true, bookingId, duplicate: true, message: messages[otherLocale].booking.results.duplicate,
     });
     assert.equal(await db.prepare("SELECT count(*) AS count FROM notification_outbox WHERE booking_id = ?").bind(bookingId).first("count"), 1);
+    assert.equal(await db.prepare("SELECT notification_locale FROM bookings WHERE id = ?").bind(bookingId).first("notification_locale"), locale);
     const url = await confirmationUrl(bookingId);
     const expectedPath = locale === "en" ? "/booking/cancel" : "/ru/booking/cancel";
     assert.equal(url.pathname, expectedPath);
@@ -323,5 +325,116 @@ test("website booking locale controls feedback and cancellation links, not booki
     const rejected = await submit(locale, "cancelled@example.test", { classDate: other.date, classType: other.classType });
     assert.equal(rejected.status, 400);
     assert.equal((await rejected.json()).error, messages[locale].booking.errors.cancelled);
+  }
+});
+
+test("localized email delivery, migration, and retry use the booking language snapshot", { timeout: 30_000 }, async (t) => {
+  const { buildUpcomingSlots, getSessionId } = loadBookingModules({})("@/lib/schedule");
+  const [slot, other] = buildUpcomingSlots();
+  const db = await localDb(t, async (legacyDb) => {
+    await legacyDb.prepare(`INSERT INTO bookings (
+      id, identity_key, source, attendee_name, attendee_email, class_date,
+      class_type, class_time, cancellation_nonce_hash, created_at, updated_at
+    ) VALUES ('legacy', 'email:legacy@example.test', 'email', 'Legacy Person',
+      'legacy@example.test', ?, ?, ?, 'legacy-hash', 0, 0)`)
+      .bind(slot.date, slot.classType, slot.time).run();
+  });
+  assert.equal(await db.prepare("SELECT notification_locale FROM bookings WHERE id = 'legacy'")
+    .first("notification_locale"), "en");
+
+  const env = {
+    DB: db, CANCEL_TOKEN_SECRET: "local-test-secret-not-for-production",
+    NOTIFICATION_PROVIDER: "resend", RESEND_API_KEY: "test",
+    NOTIFICATION_FROM_EMAIL: "sender@example.test", ADMIN_EMAIL: "admin@example.test",
+    ADMIN_TELEGRAM_CHAT_ID: "100", TELEGRAM_BOT_TOKEN: "test",
+  };
+  const mail = [];
+  const telegram = [];
+  let failConfirmation = true;
+  const load = loadBookingModules(env, async (url, options) => {
+    const body = JSON.parse(options.body);
+    if (url === "https://api.telegram.org/bottest/sendMessage") {
+      telegram.push(body);
+      return Response.json({ ok: true });
+    }
+    assert.equal(url, "https://api.resend.com/emails");
+    mail.push(body);
+    if (failConfirmation && body.subject.startsWith("Запись подтверждена")) {
+      failConfirmation = false;
+      return new Response("Temporary error", { status: 503 });
+    }
+    return Response.json({ id: "local-delivery" });
+  });
+  const { createBooking, cancelBookingByAdmin } = load("@/lib/bookings");
+  const { POST: cancelByLink } = load("@/app/api/bookings/cancel/route");
+  const { enqueueUpcomingReminders, enqueueManualReminder, processOutbox } = load("@/lib/outbox");
+  const { cancelClassSession } = load("@/lib/class-sessions");
+  const input = {
+    source: "email", email: "participant@example.test", name: "<Test Person>",
+    origin: "https://example.test", classDate: slot.date, classType: slot.classType,
+  };
+  const first = await createBooking(env, { ...input, locale: "ru" });
+  await processOutbox(env);
+  const failed = mail.find(({ subject }) => subject.startsWith("Запись подтверждена"));
+  assert.match(failed.html, /lang="ru"/);
+  assert.match(failed.html, /&lt;Test Person&gt;/);
+  assert.match(failed.text, /\/ru\/booking\/cancel\?token=/);
+  assert.ok(mail.some(({ subject, to }) => subject.startsWith("New booking") && to[0] === env.ADMIN_EMAIL));
+  assert.match(telegram[0].text, /^New booking/);
+
+  await enqueueManualReminder(env, first.id);
+  await enqueueManualReminder(env, "legacy");
+  assert.equal(await enqueueUpcomingReminders(env, new Date(slot.date + "T00:00:00Z")), 2);
+  await processOutbox(env);
+  assert.equal(mail.filter(({ subject }) => subject.startsWith("Напоминание о занятии")).length, 2);
+  assert.equal(mail.filter(({ subject }) => subject.startsWith("Class reminder")).length, 2);
+
+  const duplicate = await createBooking(env, { ...input, locale: "en" });
+  assert.equal(duplicate.duplicate, true);
+  assert.equal(await db.prepare("SELECT count(*) AS count FROM notification_outbox WHERE booking_id = ? AND template = 'booking_confirmation'")
+    .bind(first.id).first("count"), 1);
+  const cancellation = await cancelByLink(new Request(input.origin + "/api/bookings/cancel", {
+    method: "POST", body: new URLSearchParams({ locale: "en", token: first.cancelToken }),
+  }));
+  assert.match(cancellation.headers.get("location"), /state=cancelled$/u);
+  const second = await createBooking(env, { ...input, locale: "en" });
+  assert.equal(second.duplicate, false);
+  assert.equal(await db.prepare("SELECT notification_locale FROM bookings WHERE id = ?")
+    .bind(second.id).first("notification_locale"), "en");
+
+  const queued = await db.prepare("SELECT payload FROM notification_outbox WHERE booking_id = ? AND template = 'booking_confirmation' AND status = 'pending'")
+    .bind(second.id).first("payload");
+  const legacyPayload = JSON.parse(queued);
+  delete legacyPayload.locale;
+  legacyPayload.cancelUrl = legacyPayload.cancelUrl.replace("/booking/cancel", "/ru/booking/cancel");
+  await db.prepare("UPDATE notification_outbox SET payload = ? WHERE booking_id = ? AND template = 'booking_confirmation' AND status = 'pending'")
+    .bind(JSON.stringify(legacyPayload), second.id).run();
+  await db.prepare("UPDATE notification_outbox SET next_attempt_at = 0 WHERE status = 'failed'").run();
+  await processOutbox(env);
+  assert.deepEqual(mail.filter(({ subject }) => subject.startsWith("Запись подтверждена")), [failed, failed]);
+  assert.ok(mail.some(({ to, subject }) => to[0] === input.email && subject.startsWith("Запись отменена")));
+  const english = mail.find(({ subject }) => subject.startsWith("Booking confirmed"));
+  assert.match(english.html, /lang="en"/);
+  assert.match(english.text, /Add to Google Calendar/);
+  assert.ok(english.text.includes(input.origin + "/booking/cancel?token=" + second.cancelToken));
+  assert.ok(!english.text.includes("/ru/booking/cancel"));
+  const legacyCancellation = await cancelByLink(new Request(input.origin + "/api/bookings/cancel", {
+    method: "POST", body: new URLSearchParams({ token: new URL(english.text.match(/https:\/\/example\.test\/booking\/cancel\?token=\S+/u)[0]).searchParams.get("token") }),
+  }));
+  assert.match(legacyCancellation.headers.get("location"), /state=cancelled$/u);
+  assert.equal(await cancelBookingByAdmin(env, "legacy"), "cancelled");
+
+  for (const locale of ["en", "ru"]) {
+    await createBooking(env, { ...input, locale, email: locale + "@example.test", classDate: other.date, classType: other.classType });
+  }
+  assert.equal(await cancelClassSession(env, getSessionId(other.date, other.classType), "<Weather note>"), "cancelled");
+  await processOutbox(env, 25);
+  assert.ok(mail.some(({ to, subject }) => to[0] === "legacy@example.test" && subject.startsWith("Booking cancelled")));
+  assert.ok(telegram.some(({ text }) => text.startsWith("Booking cancelled")));
+  for (const [locale, heading] of [["en", "Class cancelled"], ["ru", "Занятие отменено"]]) {
+    const notice = mail.find(({ to, subject }) => to[0] === locale + "@example.test" && subject.startsWith(heading));
+    assert.ok(notice, "Missing class cancellation email for " + locale);
+    assert.match(notice.text, /<Weather note>/);
+    assert.match(notice.html, /&lt;Weather note&gt;/);
   }
 });

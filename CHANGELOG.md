@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-01
+
+### Changed
+
+- US-007: Booking emails follow the participant's selected language, default to English, and link to the matching cancellation page. Admin notifications are in English.
+
 ## 2026-11-30
 
 ### Changed

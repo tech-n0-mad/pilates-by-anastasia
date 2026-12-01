@@ -123,17 +123,19 @@ export async function createBooking(
   const cancelToken = await createCancellationToken(id, nonce, secret);
   const now = Date.now();
 
+  const locale = input.locale ?? "en";
   const notification: BookingNotification = {
     bookingId: id,
     name,
     email,
     source: input.source,
+    locale,
     classDate: slot.date,
     classType: slot.classType,
     classTime: slot.time,
     timezone: "Europe/Warsaw",
     meetUrl: meetingUrl(env, slot.classType, session.meetUrl),
-    cancelUrl: `${input.origin}${sitePath(input.locale ?? "en", "/booking/cancel")}?token=${encodeURIComponent(cancelToken)}`,
+    cancelUrl: `${input.origin}${sitePath(locale, "/booking/cancel")}?token=${encodeURIComponent(cancelToken)}`,
     calendarUrl: `${input.origin}/api/bookings/calendar?token=${encodeURIComponent(cancelToken)}`,
   };
 
@@ -143,10 +145,10 @@ export async function createBooking(
         `INSERT INTO bookings (
           id, session_id, identity_key, source, attendee_name, attendee_email,
           telegram_user_id, telegram_chat_id, class_date, class_type,
-          class_time, timezone, status, cancellation_kind,
+          class_time, notification_locale, timezone, status, cancellation_kind,
           attendance_status, attendance_marked_at, cancellation_nonce_hash,
           created_at, updated_at, cancelled_at
-        ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Europe/Warsaw', 'booked', NULL,
+        ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Europe/Warsaw', 'booked', NULL,
           'unmarked', NULL, ?, ?, ?, NULL
         FROM class_sessions WHERE id = ? AND status = 'scheduled'
         ON CONFLICT(id) DO UPDATE SET
@@ -156,6 +158,7 @@ export async function createBooking(
           attendee_email = excluded.attendee_email,
           telegram_user_id = excluded.telegram_user_id,
           telegram_chat_id = excluded.telegram_chat_id,
+          notification_locale = excluded.notification_locale,
           status = 'booked',
           cancellation_kind = NULL,
           attendance_status = 'unmarked',
@@ -177,6 +180,7 @@ export async function createBooking(
         slot.date,
         slot.classType,
         slot.time,
+        locale,
         nonceHash,
         now,
         now,
@@ -272,7 +276,7 @@ export async function cancelBooking(
     .prepare(
       `SELECT id, attendee_name, attendee_email, source, class_date,
         class_type, class_time, status, cancellation_nonce_hash,
-        telegram_chat_id
+        telegram_chat_id, notification_locale
       FROM bookings WHERE id = ?`,
     )
     .bind(bookingId)
@@ -287,6 +291,7 @@ export async function cancelBooking(
       status: "booked" | "cancelled";
       cancellation_nonce_hash: string;
       telegram_chat_id: string | null;
+      notification_locale: Locale;
     }>();
 
   if (!booking || (await sha256(nonce)) !== booking.cancellation_nonce_hash) return "invalid";
@@ -298,6 +303,7 @@ export async function cancelBooking(
     name: booking.attendee_name,
     email: booking.attendee_email ?? undefined,
     source: booking.source,
+    locale: booking.notification_locale,
     classDate: booking.class_date,
     classType: booking.class_type,
     classTime: booking.class_time,
@@ -451,7 +457,7 @@ export async function cancelBookingByAdmin(
   const booking = await db
     .prepare(
       `SELECT attendee_name, attendee_email, source, class_date, class_type,
-       class_time, telegram_chat_id, status
+       class_time, telegram_chat_id, status, notification_locale
        FROM bookings WHERE id = ?`,
     )
     .bind(bookingId)
@@ -464,6 +470,7 @@ export async function cancelBookingByAdmin(
       class_time: string;
       telegram_chat_id: string | null;
       status: "booked" | "cancelled";
+      notification_locale: Locale;
     }>();
   if (!booking) return "invalid";
   if (booking.status === "cancelled") return "already_cancelled";
@@ -474,6 +481,7 @@ export async function cancelBookingByAdmin(
     name: booking.attendee_name,
     email: booking.attendee_email ?? undefined,
     source: booking.source,
+    locale: booking.notification_locale,
     classDate: booking.class_date,
     classType: booking.class_type,
     classTime: booking.class_time,

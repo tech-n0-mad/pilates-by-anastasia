@@ -1,6 +1,7 @@
 import type { BookingSource } from "@/lib/bookings";
 import { BookingError } from "@/lib/booking-error";
 import type { BookingNotification } from "@/lib/notifications";
+import type { Locale } from "@/messages";
 import { requireDb, type RuntimeEnv } from "@/lib/runtime-env";
 import {
   buildUpcomingSlots,
@@ -21,6 +22,7 @@ export type SessionOverride = {
 type SessionBookingRow = {
   id: string;
   source: BookingSource;
+  notification_locale: Locale;
   attendee_name: string;
   attendee_email: string | null;
   telegram_chat_id: string | null;
@@ -161,7 +163,7 @@ export async function cancelClassSession(
   const bookings = await db
     .prepare(
       `SELECT id, source, attendee_name, attendee_email, telegram_chat_id,
-       class_date, class_type, class_time
+       class_date, class_type, class_time, notification_locale
        FROM bookings WHERE session_id = ? AND status = 'booked'`,
     )
     .bind(sessionId)
@@ -211,6 +213,7 @@ export async function cancelClassSession(
       name: booking.attendee_name,
       email: booking.attendee_email ?? undefined,
       source: booking.source,
+      locale: booking.notification_locale,
       classDate: booking.class_date,
       classType: booking.class_type,
       classTime: booking.class_time,

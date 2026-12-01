@@ -1,0 +1,1 @@
+ALTER TABLE `bookings` ADD `notification_locale` text DEFAULT 'en' NOT NULL;

@@ -37,6 +37,7 @@ export const bookings = sqliteTable(
     sessionId: text("session_id").references(() => classSessions.id),
     identityKey: text("identity_key").notNull(),
     source: text("source", { enum: ["email", "telegram"] }).notNull(),
+    notificationLocale: text("notification_locale", { enum: ["en", "ru"] }).notNull().default("en"),
     attendeeName: text("attendee_name").notNull(),
     attendeeEmail: text("attendee_email"),
     telegramUserId: text("telegram_user_id"),

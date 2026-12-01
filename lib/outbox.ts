@@ -3,6 +3,7 @@ import type { RuntimeEnv } from "@/lib/runtime-env";
 import { requireDb } from "@/lib/runtime-env";
 import { formatClassDate, getClassTitle } from "@/lib/schedule";
 import { meetingUrl, personalGoogleCalendarUrl, telegramConfirmationText } from "@/lib/bookings";
+import { messages, type Locale } from "@/messages";
 
 type OutboxRow = {
   id: string;
@@ -17,6 +18,7 @@ type OutboxRow = {
 type ReminderBookingRow = {
   id: string;
   source: "email" | "telegram";
+  notification_locale: Locale;
   attendee_name: string;
   attendee_email: string | null;
   telegram_chat_id: string | null;
@@ -52,6 +54,12 @@ async function sendEmail(
 }
 
 function telegramText(template: NotificationTemplate, payload: BookingNotification): string {
+  if (template === "admin_booking" || template === "admin_cancellation") {
+    const heading = template === "admin_booking" ? "New booking" : "Booking cancelled";
+    const title = messages.en.schedule.names[payload.classType];
+    const source = payload.source === "telegram" ? "Telegram" : "Email";
+    return `${heading}\n\n${payload.name}${payload.email ? ` · ${payload.email}` : ""}\n${title}\n${formatClassDate(payload.classDate, "en-GB")} · ${payload.classTime}\nSource: ${source}`;
+  }
   if (template === "booking_confirmation") return telegramConfirmationText(payload);
   if (template === "booking_cancellation") {
     return `Запись отменена.\n\n${getClassTitle(payload.classType)} · ${formatClassDate(payload.classDate)} · ${payload.classTime}`;
@@ -65,10 +73,7 @@ function telegramText(template: NotificationTemplate, payload: BookingNotificati
   if (template === "booking_reminder") {
     return `Напоминание о занятии 🌿\n\n${getClassTitle(payload.classType)}\n${formatClassDate(payload.classDate)} · ${payload.classTime}\n${payload.meetUrl ?? "Ссылку Google Meet администратор отправит отдельно."}`;
   }
-  if (template === "admin_cancellation") {
-    return `Запись отменена\n\n${payload.name}${payload.email ? ` · ${payload.email}` : ""}\n${getClassTitle(payload.classType)}\n${formatClassDate(payload.classDate)} · ${payload.classTime}\nИсточник: ${payload.source === "telegram" ? "Telegram" : "Email"}`;
-  }
-  return `Новая запись\n\n${payload.name}${payload.email ? ` · ${payload.email}` : ""}\n${getClassTitle(payload.classType)}\n${formatClassDate(payload.classDate)} · ${payload.classTime}\nИсточник: ${payload.source === "telegram" ? "Telegram" : "Email"}`;
+  throw new Error("Unknown Telegram notification template");
 }
 
 export async function sendTelegramMessage(
@@ -226,6 +231,7 @@ function reminderPayload(
     name: booking.attendee_name,
     email: booking.attendee_email ?? undefined,
     source: booking.source,
+    locale: booking.notification_locale,
     classDate: booking.class_date,
     classType: booking.class_type,
     classTime: booking.class_time,
@@ -274,7 +280,7 @@ export async function enqueueUpcomingReminders(
   const rows = await db
     .prepare(
       `SELECT b.id, b.source, b.attendee_name, b.attendee_email, b.telegram_chat_id,
-       b.class_date, b.class_type, b.class_time, b.status, s.meet_url
+       b.class_date, b.class_type, b.class_time, b.status, s.meet_url, b.notification_locale
        FROM bookings b
        LEFT JOIN class_sessions s ON s.id = b.session_id
        WHERE b.status = 'booked' AND b.class_date IN (?, ?)`,
@@ -302,7 +308,7 @@ export async function enqueueManualReminder(
   const booking = await requireDb(env)
     .prepare(
       `SELECT b.id, b.source, b.attendee_name, b.attendee_email, b.telegram_chat_id,
-       b.class_date, b.class_type, b.class_time, b.status, s.meet_url
+       b.class_date, b.class_type, b.class_time, b.status, s.meet_url, b.notification_locale
        FROM bookings b
        LEFT JOIN class_sessions s ON s.id = b.session_id
        WHERE b.id = ?`,

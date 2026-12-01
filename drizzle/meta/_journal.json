@@ -29,6 +29,13 @@
       "when": 1785505588744,
       "tag": "0003_chief_true_believers",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796143668452,
+      "tag": "0004_booking_notification_locale",
+      "breakpoints": true
     }
   ]
 }

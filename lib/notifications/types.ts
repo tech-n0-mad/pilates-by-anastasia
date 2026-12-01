@@ -1,4 +1,5 @@
 import type { ClassType } from "@/lib/schedule";
+import type { Locale } from "@/messages";
 
 export type NotificationTemplate =
   | "booking_confirmation"
@@ -13,6 +14,7 @@ export type BookingNotification = {
   name: string;
   email?: string;
   source: "email" | "telegram";
+  locale?: Locale;
   classDate: string;
   classType: ClassType;
   classTime: string;
