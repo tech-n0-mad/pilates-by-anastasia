@@ -4,7 +4,8 @@ import { createCancellationToken, createNonce, sha256 } from "@/lib/security";
 import { ensureScheduledSession } from "@/lib/class-sessions";
 import { BookingError } from "@/lib/booking-error";
 import { sitePath, type Locale } from "@/messages";
-import { formatTelegramDate, getClassTitle, getValidSlot, type ClassType, type ScheduleSlot } from "@/lib/schedule";
+import { getClassTitle, getValidSlot, type ClassType, type ScheduleSlot } from "@/lib/schedule";
+import { telegramClassTitle, telegramText } from "@/lib/telegram-language";
 import type { BookingNotification, NotificationTemplate } from "@/lib/notifications";
 
 export type BookingSource = "email" | "telegram";
@@ -69,20 +70,22 @@ export function meetingUrl(
   }
 }
 
-export function personalGoogleCalendarUrl(notification: PersonalCalendarDetails): string {
+export function personalGoogleCalendarUrl(notification: PersonalCalendarDetails, locale?: Locale): string {
   const [year, month, day] = notification.classDate.split("-");
   const [hour, minute] = notification.classTime.split(":").map(Number);
   const start = `${year}${month}${day}T${String(hour).padStart(2, "0")}${String(minute).padStart(2, "0")}00`;
   const endMinutes = hour * 60 + minute + 60;
   const end = `${year}${month}${day}T${String(Math.floor(endMinutes / 60)).padStart(2, "0")}${String(endMinutes % 60).padStart(2, "0")}00`;
+  const title = locale ? telegramClassTitle(locale, notification.classType) : getClassTitle(notification.classType);
+  const joinEarly = telegramText[locale ?? "ru"].joinEarly;
   const query = new URLSearchParams({
     action: "TEMPLATE",
-    text: `Pilates by Anastasia — ${getClassTitle(notification.classType)}`,
+    text: `Pilates by Anastasia — ${title}`,
     dates: `${start}/${end}`,
     ctz: notification.timezone,
     details: notification.meetUrl
-      ? `Google Meet: ${notification.meetUrl}\n\nПодключитесь за 5 минут до начала.`
-      : "Подключитесь за 5 минут до начала.",
+      ? `Google Meet: ${notification.meetUrl}\n\n${joinEarly}`
+      : joinEarly,
   });
   return `https://calendar.google.com/calendar/render?${query.toString()}`;
 }
@@ -568,11 +571,4 @@ export async function cancelBookingByAdmin(
 
   await db.batch(statements);
   return "cancelled";
-}
-
-export function telegramConfirmationText(notification: BookingNotification): string {
-  const meet = notification.meetUrl
-    ? `\nGoogle Meet: ${notification.meetUrl}`
-    : "\nСсылку Google Meet администратор отправит отдельно.";
-  return `Запись подтверждена 🌿\n\n${getClassTitle(notification.classType)}\n${formatTelegramDate(notification.classDate)} · ${notification.classTime} (${notification.timezone})${meet}\n\nПодготовьте коврик и подключитесь за 5 минут до начала.`;
 }

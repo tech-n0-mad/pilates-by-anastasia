@@ -46,6 +46,84 @@ function concurrentDb(db) {
   };
 }
 
+test("Telegram localizes menus, bookings, cancellation and reminders by account", { timeout: 30_000 }, async (t) => {
+  const db = await localDb(t);
+  const env = {
+    DB: db,
+    TELEGRAM_BOT_TOKEN: "isolated-bot-token",
+    TELEGRAM_WEBHOOK_SECRET: "isolated-webhook-secret",
+    CANCEL_TOKEN_SECRET: "isolated-cancellation-secret-not-for-production",
+    MEET_TUESDAY_URL: "https://meet.example.test/tuesday",
+    MEET_SATURDAY_URL: "https://meet.example.test/saturday",
+  };
+  const calls = [];
+  const load = loadBookingModules(env, async (url, options) => {
+    assert.ok(url.startsWith("https://api.telegram.org/botisolated-bot-token/"), url);
+    calls.push({ method: url.split("/").at(-1), ...JSON.parse(options.body) });
+    return Response.json({ ok: true, result: true });
+  });
+  const { POST } = load("@/app/api/telegram/webhook/route");
+  const { buildUpcomingSlots } = load("@/lib/schedule");
+  const { enqueueManualReminder, processOutbox } = load("@/lib/outbox");
+  const [slot] = buildUpcomingSlots();
+  const bookingData = `book|${slot.date}|${slot.classType}`;
+
+  async function send({ text, data, id = 42 }) {
+    calls.length = 0;
+    const from = { id, first_name: "Test Participant", language_code: "ru" };
+    const message = { chat: { id }, message_id: 1 };
+    const update = text
+      ? { message: { ...message, text, from } }
+      : { callback_query: { message, from, data, id: "local-callback" } };
+    const response = await POST(new Request("https://example.test/api/telegram/webhook", {
+      method: "POST",
+      headers: { "x-telegram-bot-api-secret-token": env.TELEGRAM_WEBHOOK_SECRET },
+      body: JSON.stringify(update),
+    }));
+    assert.equal(response.status, 200);
+    return [...calls];
+  }
+
+  const start = await send({ text: "/start" });
+  assert.ok(start.some(({ method, commands }) =>
+    method === "setMyCommands" && commands.some(({ description }) => description === "My Bookings")));
+  assert.ok(start.some(({ reply_markup }) => reply_markup?.inline_keyboard.flat()
+    .some(({ text, callback_data }) => text === "Language" && callback_data === "language")));
+  assert.match((await send({ text: "/about" }))[0].text, /19:00 \(Europe\/Warsaw\) · English.*\n.*09:00 \(Europe\/Warsaw\) · Russian/u);
+  assert.match((await send({ text: "/help" }))[0].text, /^To book/u);
+  const chooser = (await send({ text: "/language" }))[0];
+  assert.deepEqual(chooser.reply_markup.inline_keyboard[0].map(({ text }) => text), ["English", "Русский"]);
+
+  assert.equal((await send({ data: bookingData }))[0].text, "Booking confirmed");
+  await processOutbox(env);
+  const confirmation = calls.find(({ method }) => method === "sendMessage");
+  assert.match(confirmation.text, /^Booking confirmed.*\n[\s\S]*Europe\/Warsaw/u);
+  assert.ok(confirmation.reply_markup.inline_keyboard.flat().some(({ text }) => text === "Add to calendar"));
+  const booking = await db.prepare("SELECT id, status FROM bookings").first();
+  const cancel = `cancel|${booking.id}`;
+  assert.equal((await send({ data: cancel }))[0].text, "Confirm cancellation");
+  assert.equal((await db.prepare("SELECT status FROM bookings").first()).status, "booked");
+
+  assert.equal(await enqueueManualReminder(env, booking.id), "queued");
+  const switchToRussian = await send({ data: "language|ru" });
+  assert.equal(switchToRussian[0].text, "Язык изменён.");
+  assert.equal(switchToRussian[1].commands.find(({ command }) => command === "bookings").description, "Мои записи");
+  assert.equal(await db.prepare("SELECT locale FROM telegram_language_preferences WHERE user_id = '42'").first("locale"), "ru");
+  calls.length = 0;
+  await processOutbox(env);
+  assert.match(calls.find(({ method }) => method === "sendMessage").text, /^Напоминание о занятии/u);
+  assert.match((await send({ text: "/about" }))[0].text, /19:00 \(Europe\/Warsaw\) · Английский.*\n.*09:00 \(Europe\/Warsaw\) · Русский/u);
+  assert.equal((await send({ text: "/bookings" }))[0].text, "Ваши ближайшие записи:");
+  assert.equal((await send({ text: "/bookings", id: 43 }))[0].text, "You have no active bookings yet.");
+  assert.equal((await send({ data: `cancel_keep|${booking.id}` }))[0].text, "Запись сохранена");
+  assert.equal((await send({ data: cancel }))[1].reply_markup.inline_keyboard[0][0].text, "Да, отменить");
+  assert.equal((await send({ data: `cancel_confirm|${booking.id}` }))[0].text, "Запись отменена");
+  assert.equal((await db.prepare("SELECT status FROM bookings").first()).status, "cancelled");
+  assert.equal((await send({ data: bookingData }))[0].text, "Запись подтверждена");
+  assert.equal((await send({ data: "language|en" }))[0].text, "Language updated.");
+  assert.match((await send({ text: "/help" }))[0].text, /^To book/u);
+});
+
 async function localDb(t, beforeLocaleMigration) {
   const runtime = new Miniflare({
     modules: true,
@@ -224,7 +302,7 @@ test("email API and Telegram webhook report concurrent duplicates with separate 
   const bookAction = `book|${classDate}|${classType}`;
   const botResponses = await Promise.all([telegramRequest("a", bookAction), telegramRequest("b", bookAction)]);
   assert.deepEqual(botResponses.map(({ status }) => status), [200, 200]);
-  assert.deepEqual(telegramCalls.map(({ text }) => text).sort(), ["Вы уже записаны", "Запись подтверждена"]);
+  assert.deepEqual(telegramCalls.map(({ text }) => text).sort(), ["Booking confirmed", "You already have a booking"]);
 
   const { results: bookings } = await db.prepare("SELECT id, identity_key, status FROM bookings ORDER BY identity_key").all();
   assert.deepEqual(bookings.map(({ identity_key, status }) => [identity_key, status]), [

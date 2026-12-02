@@ -1,5 +1,10 @@
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
+export const telegramLanguagePreferences = sqliteTable("telegram_language_preferences", {
+  userId: text("user_id").primaryKey().notNull(),
+  locale: text("locale", { enum: ["en", "ru"] }).notNull(),
+});
+
 export const classSessions = sqliteTable(
   "class_sessions",
   {

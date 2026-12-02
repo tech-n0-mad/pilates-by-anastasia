@@ -1,4 +1,6 @@
 import type { RuntimeEnv } from "@/lib/runtime-env";
+import { DEFAULT_TELEGRAM_LOCALE, telegramText } from "@/lib/telegram-language";
+import type { Locale } from "@/messages";
 
 type TelegramApiResponse<T> = {
   ok?: boolean;
@@ -108,16 +110,30 @@ export async function registerTelegramWebhook(env: RuntimeEnv): Promise<void> {
     allowed_updates: ["message", "callback_query"],
     drop_pending_updates: false,
   });
-  await telegramRequest<true>(config.token, "setMyCommands", {
-    commands: [
-      { command: "schedule", description: "Выбрать занятие" },
-      { command: "bookings", description: "Мои записи" },
-      { command: "about", description: "О занятиях" },
-    ],
-  });
+  await setTelegramCommands(config.token, DEFAULT_TELEGRAM_LOCALE);
   await telegramRequest<true>(config.token, "setChatMenuButton", {
     menu_button: { type: "commands" },
   });
+}
+
+function setTelegramCommands(token: string, locale: Locale, chatId?: string): Promise<true> {
+  const copy = telegramText[locale];
+  return telegramRequest<true>(token, "setMyCommands", {
+    ...(chatId ? { scope: { type: "chat", chat_id: chatId } } : {}),
+    commands: [
+      { command: "schedule", description: copy.choose },
+      { command: "bookings", description: copy.bookings },
+      { command: "about", description: copy.about },
+      { command: "help", description: copy.help },
+      { command: "language", description: copy.language },
+    ],
+  });
+}
+
+export async function setTelegramChatCommands(env: RuntimeEnv, chatId: string, locale: Locale): Promise<void> {
+  if (env.TELEGRAM_BOT_TOKEN) {
+    await setTelegramCommands(env.TELEGRAM_BOT_TOKEN, locale, chatId);
+  }
 }
 
 export async function deleteTelegramMessage(

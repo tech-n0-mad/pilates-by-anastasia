@@ -323,41 +323,26 @@ test("launch safeguards protect the form and expose automation health", async ()
 });
 
 test("Telegram uses a compact schedule flow and safe bot menu", async () => {
-  const [webhook, bookings, outbox, telegram] = await Promise.all([
+  const [webhook, bookings, telegram] = await Promise.all([
     source("app/api/telegram/webhook/route.ts"),
     source("lib/bookings.ts"),
-    source("lib/outbox.ts"),
     source("lib/telegram.ts"),
   ]);
-  assert.match(webhook, /Мои записи/);
-  assert.match(webhook, /Выбрать занятие/);
   assert.match(webhook, /PAGE_SIZE = 5/);
   assert.match(webhook, /warsawMonth/);
   assert.match(webhook, /schedule\|\$\{page/);
   assert.match(webhook, /editTelegramMessage/);
-  assert.match(webhook, /formatTelegramDate/);
-  assert.match(webhook, /Telegram-канал/);
   assert.match(webhook, /discardAttachment/);
   assert.match(webhook, /deleteTelegramMessage/);
   assert.doesNotMatch(webhook, /is_persistent: true/);
   assert.doesNotMatch(webhook, /Главное меню/);
   assert.match(webhook, /getTelegramBookings/);
   assert.doesNotMatch(webhook, /Повторить подтверждение/);
-  assert.match(webhook, /Открыть Google Meet/);
-  assert.match(webhook, /Добавить в календарь/);
   assert.match(webhook, /cancel_confirm\|/);
-  assert.match(webhook, /Оставить запись/);
-  assert.match(webhook, /formatTelegramDate\(booking\.classDate\).*Краков/s);
-  assert.match(telegram, /О занятиях/);
   assert.match(telegram, /setMyCommands/);
   assert.match(telegram, /setChatMenuButton/);
   assert.match(telegram, /editMessageText/);
   assert.doesNotMatch(telegram, /command: "start"/);
   assert.match(bookings, /telegram_user_id = \?/);
-  assert.match(webhook, /result\.duplicate \? "Вы уже записаны" : "Запись подтверждена"/);
-  assert.match(outbox, /Мои записи/);
-  assert.match(outbox, /Добавить в календарь/);
-  assert.doesNotMatch(outbox, /Telegram-канал/);
-  assert.doesNotMatch(outbox, /Сайт/);
   assert.match(bookings, /personalGoogleCalendarUrl/);
 });

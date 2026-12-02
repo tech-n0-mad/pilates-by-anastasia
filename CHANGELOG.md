@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-02
+
+### Changed
+
+- US-008: The Telegram bot defaults to English and remembers each participant’s choice of English or Russian for menus, bookings, and notifications.
+
 ## 2026-12-01
 
 ### Changed

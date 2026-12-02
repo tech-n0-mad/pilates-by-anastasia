@@ -1,8 +1,9 @@
 import { createNotificationProvider, type BookingNotification, type NotificationTemplate } from "@/lib/notifications";
 import type { RuntimeEnv } from "@/lib/runtime-env";
 import { requireDb } from "@/lib/runtime-env";
-import { formatClassDate, getClassTitle } from "@/lib/schedule";
-import { meetingUrl, personalGoogleCalendarUrl, telegramConfirmationText } from "@/lib/bookings";
+import { formatClassDate } from "@/lib/schedule";
+import { meetingUrl, personalGoogleCalendarUrl } from "@/lib/bookings";
+import { DEFAULT_TELEGRAM_LOCALE, telegramClassTime, telegramClassTitle, telegramText } from "@/lib/telegram-language";
 import { messages, type Locale } from "@/messages";
 
 type OutboxRow = {
@@ -54,25 +55,29 @@ async function sendEmail(
   return provider.sendAdminBooking(row.recipient, payload);
 }
 
-function telegramText(template: NotificationTemplate, payload: BookingNotification): string {
+function telegramNotificationText(template: NotificationTemplate, payload: BookingNotification, locale: Locale): string {
   if (template === "admin_booking" || template === "admin_cancellation") {
     const heading = template === "admin_booking" ? "New booking" : "Booking cancelled";
     const title = messages.en.schedule.names[payload.classType];
     const source = payload.source === "telegram" ? "Telegram" : "Email";
     return `${heading}\n\n${payload.name}${payload.email ? ` · ${payload.email}` : ""}\n${title}\n${formatClassDate(payload.classDate, "en-GB")} · ${payload.classTime}\nSource: ${source}`;
   }
-  if (template === "booking_confirmation") return telegramConfirmationText(payload);
+  const copy = telegramText[locale];
+  const title = telegramClassTitle(locale, payload.classType);
+  const time = telegramClassTime(locale, payload.classType, payload.classTime, payload.classDate);
+  const meet = payload.meetUrl ? `Google Meet: ${payload.meetUrl}` : copy.meetLater;
+  if (template === "booking_confirmation") {
+    return `${copy.confirmed} 🌿\n\n${title}\n${time}\n${meet}\n\n${copy.prepareMat}`;
+  }
   if (template === "booking_cancellation") {
-    return `Запись отменена.\n\n${getClassTitle(payload.classType)} · ${formatClassDate(payload.classDate)} · ${payload.classTime}`;
+    return `${copy.cancelled}.\n\n${title} · ${time}`;
   }
   if (template === "class_cancellation") {
-    const note = payload.cancellationNote
-      ? `\n\nКомментарий: ${payload.cancellationNote}`
-      : "";
-    return `Занятие отменено.\n\n${getClassTitle(payload.classType)} · ${formatClassDate(payload.classDate)} · ${payload.classTime}${note}\n\nБудем рады видеть вас в другой раз.`;
+    const note = payload.cancellationNote ? `\n\n${copy.cancellationNote} ${payload.cancellationNote}` : "";
+    return `${copy.classCancelled}\n\n${title} · ${time}${note}\n\n${copy.seeYou}`;
   }
   if (template === "booking_reminder") {
-    return `Напоминание о занятии 🌿\n\n${getClassTitle(payload.classType)}\n${formatClassDate(payload.classDate)} · ${payload.classTime}\n${payload.meetUrl ?? "Ссылку Google Meet администратор отправит отдельно."}`;
+    return `${copy.reminder} 🌿\n\n${title}\n${time}\n${meet}`;
   }
   throw new Error("Unknown Telegram notification template");
 }
@@ -107,20 +112,29 @@ async function sendTelegram(
   row: OutboxRow,
   payload: BookingNotification,
 ): Promise<void> {
+  let locale = DEFAULT_TELEGRAM_LOCALE;
+  if (row.booking_id && row.template !== "admin_booking" && row.template !== "admin_cancellation") {
+    const preference = await requireDb(env).prepare(
+      `SELECT p.locale FROM bookings b
+       JOIN telegram_language_preferences p ON p.user_id = b.telegram_user_id WHERE b.id = ?`,
+    ).bind(row.booking_id).first<{ locale: Locale }>();
+    locale = preference?.locale ?? DEFAULT_TELEGRAM_LOCALE;
+  }
+  const copy = telegramText[locale];
   const replyMarkup =
     row.template === "booking_confirmation"
       ? {
           inline_keyboard: [
             [
-              ...(payload.meetUrl ? [{ text: "Открыть Google Meet", url: payload.meetUrl }] : []),
-              { text: "Добавить в календарь", url: personalGoogleCalendarUrl(payload) },
+              ...(payload.meetUrl ? [{ text: copy.meet, url: payload.meetUrl }] : []),
+              { text: copy.calendar, url: personalGoogleCalendarUrl(payload, locale) },
             ],
-            [{ text: "Отменить запись", callback_data: `cancel|${payload.bookingId}` }],
-            [{ text: "Мои записи", callback_data: "my_bookings" }],
+            [{ text: copy.cancel, callback_data: `cancel|${payload.bookingId}` }],
+            [{ text: copy.bookings, callback_data: "my_bookings" }],
           ],
         }
       : undefined;
-  return sendTelegramMessage(env, row.recipient, telegramText(row.template, payload), replyMarkup);
+  return sendTelegramMessage(env, row.recipient, telegramNotificationText(row.template, payload, locale), replyMarkup);
 }
 
 export async function processOutbox(env: RuntimeEnv, limit = 10): Promise<number> {
