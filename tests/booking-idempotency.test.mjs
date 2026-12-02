@@ -438,3 +438,44 @@ test("localized email delivery, migration, and retry use the booking language sn
     assert.match(notice.html, /&lt;Weather note&gt;/);
   }
 });
+
+test("rebooking replaces an unsent automatic reminder and allows a new one after delivery", { timeout: 30_000 }, async (t) => {
+  const db = await localDb(t);
+  const env = {
+    DB: db, CANCEL_TOKEN_SECRET: "local-test-secret-not-for-production",
+    NOTIFICATION_PROVIDER: "resend", RESEND_API_KEY: "test",
+    NOTIFICATION_FROM_EMAIL: "sender@example.test",
+  };
+  const reminders = [];
+  const load = loadBookingModules(env, async (url, options) => {
+    assert.equal(url, "https://api.resend.com/emails");
+    const message = JSON.parse(options.body);
+    if (/^(Class reminder|Напоминание о занятии)/u.test(message.subject)) reminders.push(message);
+    return Response.json({ id: "local-delivery" });
+  });
+  const { createBooking, cancelBookingByAdmin } = load("@/lib/bookings");
+  const { enqueueUpcomingReminders, processOutbox } = load("@/lib/outbox");
+  const [slot] = load("@/lib/schedule").buildUpcomingSlots();
+  const now = new Date(slot.date + "T00:00:00Z");
+  const input = {
+    source: "email", email: "participant@example.test", name: "Test Person",
+    origin: "https://example.test", classDate: slot.date, classType: slot.classType,
+  };
+  const first = await createBooking(env, { ...input, locale: "ru" });
+  assert.equal(await enqueueUpcomingReminders(env, now), 1);
+  assert.equal(await cancelBookingByAdmin(env, first.id), "cancelled");
+  const second = await createBooking(env, { ...input, locale: "en" });
+  assert.equal(second.id, first.id);
+  assert.equal(await enqueueUpcomingReminders(env, now), 1);
+  assert.equal(await enqueueUpcomingReminders(env, now), 0);
+  await processOutbox(env);
+  assert.equal(reminders.length, 1);
+  assert.match(reminders[0].html, /lang="en"/);
+
+  assert.equal(await cancelBookingByAdmin(env, second.id), "cancelled");
+  await createBooking(env, { ...input, locale: "ru" });
+  assert.equal(await enqueueUpcomingReminders(env, now), 1);
+  await processOutbox(env);
+  assert.equal(reminders.length, 2);
+  assert.match(reminders[1].html, /lang="ru"/);
+});

@@ -17,6 +17,7 @@ type OutboxRow = {
 
 type ReminderBookingRow = {
   id: string;
+  cancellation_nonce_hash: string;
   source: "email" | "telegram";
   notification_locale: Locale;
   attendee_name: string;
@@ -253,17 +254,26 @@ async function insertReminder(
       `INSERT OR IGNORE INTO notification_outbox (
         id, booking_id, channel, recipient, template, payload,
         status, attempts, next_attempt_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, 'booking_reminder', ?, 'pending', 0, ?, ?, ?)`,
+      ) SELECT ?, id, ?, ?, 'booking_reminder', ?, 'pending', 0, ?, ?, ?
+        FROM bookings
+        WHERE id = ? AND status = 'booked' AND cancellation_nonce_hash = ?
+          AND NOT EXISTS (
+            SELECT 1 FROM notification_outbox
+            WHERE id = ? AND created_at >= bookings.updated_at
+          )`,
     )
     .bind(
       reminderId,
-      booking.id,
       booking.source,
       recipient,
       JSON.stringify(reminderPayload(env, booking)),
       now,
       now,
       now,
+      booking.id,
+      booking.cancellation_nonce_hash,
+      // A reminder queued before generation-specific IDs still counts for this booking.
+      reminderId.startsWith("reminder-") ? `reminder-${booking.id}` : null,
     )
     .run();
   return Boolean(result.meta.changes);
@@ -280,7 +290,8 @@ export async function enqueueUpcomingReminders(
   const rows = await db
     .prepare(
       `SELECT b.id, b.source, b.attendee_name, b.attendee_email, b.telegram_chat_id,
-       b.class_date, b.class_type, b.class_time, b.status, s.meet_url, b.notification_locale
+       b.class_date, b.class_type, b.class_time, b.status, s.meet_url, b.notification_locale,
+       b.cancellation_nonce_hash
        FROM bookings b
        LEFT JOIN class_sessions s ON s.id = b.session_id
        WHERE b.status = 'booked' AND b.class_date IN (?, ?)`,
@@ -296,7 +307,7 @@ export async function enqueueUpcomingReminders(
       (booking.class_date === tomorrow &&
         booking.class_time <= warsawNow.time);
     if (!withinWindow) continue;
-    if (await insertReminder(env, booking, `reminder-${booking.id}`)) queued += 1;
+    if (await insertReminder(env, booking, `reminder-${booking.id}-${booking.cancellation_nonce_hash}`)) queued += 1;
   }
   return queued;
 }
@@ -308,7 +319,8 @@ export async function enqueueManualReminder(
   const booking = await requireDb(env)
     .prepare(
       `SELECT b.id, b.source, b.attendee_name, b.attendee_email, b.telegram_chat_id,
-       b.class_date, b.class_type, b.class_time, b.status, s.meet_url, b.notification_locale
+       b.class_date, b.class_type, b.class_time, b.status, s.meet_url, b.notification_locale,
+       b.cancellation_nonce_hash
        FROM bookings b
        LEFT JOIN class_sessions s ON s.id = b.session_id
        WHERE b.id = ?`,
@@ -319,10 +331,10 @@ export async function enqueueManualReminder(
   if (booking.status === "cancelled") return "cancelled";
   if (!reminderRecipient(booking)) return "missing_recipient";
 
-  await insertReminder(
+  const queued = await insertReminder(
     env,
     booking,
     `manual-reminder-${booking.id}-${crypto.randomUUID()}`,
   );
-  return "queued";
+  return queued ? "queued" : "cancelled";
 }

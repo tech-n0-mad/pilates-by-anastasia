@@ -188,6 +188,17 @@ export async function createBooking(
       ),
   ];
 
+  // Only the request that created this booking generation may clear old reminders.
+  statements.push(
+    db.prepare(
+      `DELETE FROM notification_outbox
+       WHERE booking_id = ? AND template = 'booking_reminder'
+         AND id GLOB 'reminder-*'
+         AND status IN ('pending', 'failed', 'processing')
+         AND EXISTS (SELECT 1 FROM bookings WHERE id = ? AND cancellation_nonce_hash = ?)`,
+    ).bind(id, id, nonceHash),
+  );
+
   if (input.source === "email" && email) {
     statements.push(
       outboxStatement(db, id, "email", email, "booking_confirmation", notification, now, nonceHash),
