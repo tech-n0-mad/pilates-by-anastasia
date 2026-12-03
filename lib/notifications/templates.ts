@@ -126,7 +126,7 @@ export function renderEmail(
     }
     if (template === "booking_confirmation") {
       paragraph(labels.preparation);
-      link(labels.googleCalendar, personalGoogleCalendarUrl(notification), true);
+      link(labels.googleCalendar, personalGoogleCalendarUrl(notification, locale), true);
       if (notification.calendarUrl) link(labels.ics, notification.calendarUrl);
       if (notification.cancelUrl) link(labels.cancel, cancellationUrl(notification.cancelUrl, locale));
     }

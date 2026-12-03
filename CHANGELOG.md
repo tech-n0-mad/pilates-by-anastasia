@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-03
+
+### Changed
+
+- US-009: Personal Google Calendar entries and downloadable calendar invitations use the participant’s language, with English as the default.
+
 ## 2026-12-02
 
 ### Changed

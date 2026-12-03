@@ -1,7 +1,7 @@
 import { getRuntimeEnv, requireDb } from "@/lib/runtime-env";
-import { meetingUrl } from "@/lib/bookings";
+import { meetingUrl, personalCalendarText } from "@/lib/bookings";
 import { sha256, verifyCancellationToken } from "@/lib/security";
-import { getClassTitle, type ClassType } from "@/lib/schedule";
+import type { ClassType } from "@/lib/schedule";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +10,7 @@ type Booking = {
   class_date: string;
   class_type: ClassType;
   class_time: string;
+  notification_locale: string | null;
   timezone: "Europe/Warsaw";
   meet_url: string | null;
   cancellation_nonce_hash: string;
@@ -38,7 +39,7 @@ export async function GET(request: Request): Promise<Response> {
 
   const booking = await requireDb(env)
     .prepare(`SELECT b.id, b.class_date, b.class_type, b.class_time, b.timezone,
-      b.cancellation_nonce_hash, s.meet_url
+      b.notification_locale, b.cancellation_nonce_hash, s.meet_url
       FROM bookings b LEFT JOIN class_sessions s ON s.id = b.session_id
       WHERE b.id = ? AND b.status = 'booked'`)
     .bind(verified.bookingId)
@@ -47,13 +48,11 @@ export async function GET(request: Request): Promise<Response> {
     return new Response("Not found", { status: 404 });
   }
 
-  const title = `Pilates by Anastasia — ${getClassTitle(booking.class_type)}`;
   const meetUrl = meetingUrl(env, booking.class_type, booking.meet_url);
-  const description = meetUrl
-    ? `Google Meet: ${meetUrl}\\n\\nПодключитесь за 5 минут до начала.`
-    : "Подключитесь за 5 минут до начала.";
+  const locale = booking.notification_locale === "ru" ? "ru" : "en";
+  const { title, description } = personalCalendarText(booking.class_type, meetUrl, locale);
   const body = [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Pilates by Anastasia//RU", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "BEGIN:VEVENT",
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Pilates by Anastasia//Personal Calendar//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "BEGIN:VEVENT",
     `UID:${booking.id}@pilates-by-anastasia`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")}`,
     `DTSTART;TZID=Europe/Warsaw:${localIcsDate(booking.class_date, booking.class_time)}`,
     `DTEND;TZID=Europe/Warsaw:${localIcsDate(booking.class_date, endTime(booking.class_time))}`,

@@ -64,6 +64,7 @@ test("Telegram localizes menus, bookings, cancellation and reminders by account"
   });
   const { POST } = load("@/app/api/telegram/webhook/route");
   const { buildUpcomingSlots } = load("@/lib/schedule");
+  const { messages } = load("@/messages");
   const { enqueueManualReminder, processOutbox } = load("@/lib/outbox");
   const [slot] = buildUpcomingSlots();
   const bookingData = `book|${slot.date}|${slot.classType}`;
@@ -100,6 +101,14 @@ test("Telegram localizes menus, bookings, cancellation and reminders by account"
   assert.match(confirmation.text, /^Booking confirmed.*\n[\s\S]*Europe\/Warsaw/u);
   assert.ok(confirmation.reply_markup.inline_keyboard.flat().some(({ text }) => text === "Add to calendar"));
   const booking = await db.prepare("SELECT id, status FROM bookings").first();
+  function calendarFromBookings(calls) {
+    const button = calls[1].reply_markup.inline_keyboard.flat()
+      .find(({ url }) => url?.startsWith("https://calendar.google.com/"));
+    return new URL(button.url).searchParams;
+  }
+  const englishCalendar = calendarFromBookings(await send({ text: "/bookings" }));
+  assert.equal(englishCalendar.get("text"), "Pilates by Anastasia — " + messages.en.schedule.names[slot.classType]);
+  assert.match(englishCalendar.get("details"), /Join 5 minutes before class\.$/u);
   const cancel = `cancel|${booking.id}`;
   assert.equal((await send({ data: cancel }))[0].text, "Confirm cancellation");
   assert.equal((await db.prepare("SELECT status FROM bookings").first()).status, "booked");
@@ -113,7 +122,12 @@ test("Telegram localizes menus, bookings, cancellation and reminders by account"
   await processOutbox(env);
   assert.match(calls.find(({ method }) => method === "sendMessage").text, /^Напоминание о занятии/u);
   assert.match((await send({ text: "/about" }))[0].text, /19:00 \(Europe\/Warsaw\) · Английский.*\n.*09:00 \(Europe\/Warsaw\) · Русский/u);
-  assert.equal((await send({ text: "/bookings" }))[0].text, "Ваши ближайшие записи:");
+  const russianBookings = await send({ text: "/bookings" });
+  assert.equal(russianBookings[0].text, "Ваши ближайшие записи:");
+  const russianCalendar = calendarFromBookings(russianBookings);
+  assert.equal(russianCalendar.get("text"), "Pilates by Anastasia — " + messages.ru.schedule.names[slot.classType]);
+  assert.match(russianCalendar.get("details"), /Подключитесь за 5 минут до начала\.$/u);
+  assert.equal(russianCalendar.get("dates"), englishCalendar.get("dates"));
   assert.equal((await send({ text: "/bookings", id: 43 }))[0].text, "You have no active bookings yet.");
   assert.equal((await send({ data: `cancel_keep|${booking.id}` }))[0].text, "Запись сохранена");
   assert.equal((await send({ data: cancel }))[1].reply_markup.inline_keyboard[0][0].text, "Да, отменить");
@@ -142,6 +156,62 @@ async function localDb(t, beforeLocaleMigration) {
   }
   return db;
 }
+
+test("New email calendar links and ICS localize the same Warsaw bookings in winter and summer", { timeout: 30_000 }, async (t) => {
+  const db = await localDb(t);
+  const secret = "local-test-secret-not-for-production";
+  const meetUrl = "https://meet.example.test/tuesday";
+  const load = loadBookingModules({ DB: db, CANCEL_TOKEN_SECRET: secret, MEET_TUESDAY_URL: meetUrl });
+  const { GET } = load("@/app/api/bookings/calendar/route");
+  const { renderEmail } = load("@/lib/notifications/templates");
+  const { createCancellationToken, sha256 } = load("@/lib/security");
+  const nonce = "test-nonce";
+  const nonceHash = await sha256(nonce);
+
+  for (const classDate of ["2026-01-13", "2026-07-14"]) {
+    const id = "booking-" + classDate;
+    await db.prepare(`INSERT INTO bookings
+      (id, identity_key, source, attendee_name, class_date, class_type, class_time, cancellation_nonce_hash, created_at, updated_at)
+      VALUES (?, ?, 'email', 'Test Participant', ?, 'beginner', '19:00', ?, 0, 0)`)
+      .bind(id, id, classDate, nonceHash).run();
+    const token = await createCancellationToken(id, nonce, secret);
+    const calendarUrl = "https://example.test/api/bookings/calendar?token=" + encodeURIComponent(token);
+    const day = classDate.replaceAll("-", "");
+
+    for (const [locale, classTitle, instructions] of [
+      [undefined, "Healthy Back", "Join 5 minutes before class."],
+      ["en", "Healthy Back", "Join 5 minutes before class."],
+      ["ru", "Здоровая спина", "Подключитесь за 5 минут до начала."],
+    ]) {
+      await db.prepare("UPDATE bookings SET notification_locale = ? WHERE id = ?").bind(locale ?? "en", id).run();
+      const email = renderEmail("booking_confirmation", {
+        bookingId: id, email: "participant@example.test", name: "Test Participant", source: "email", classType: "beginner",
+        classDate, classTime: "19:00", timezone: "Europe/Warsaw", meetUrl, calendarUrl, locale,
+      });
+      const google = new URL(email.text.match(/https:\/\/calendar\.google\.com\/\S+/u)[0]).searchParams;
+      const title = "Pilates by Anastasia — " + classTitle;
+      const description = "Google Meet: " + meetUrl + "\n\n" + instructions;
+      assert.equal(google.get("text"), title);
+      assert.equal(google.get("details"), description);
+      assert.equal(google.get("dates"), `${day}T190000/${day}T200000`);
+      assert.equal(google.get("ctz"), "Europe/Warsaw");
+
+      const download = await GET(new Request(email.text.match(/https:\/\/example\.test\/api\/bookings\/calendar\?token=\S+/u)[0]));
+      assert.equal(download.status, 200);
+      const lines = (await download.text()).split("\r\n");
+      for (const line of [
+        "SUMMARY:" + title, "DESCRIPTION:" + description.replaceAll("\n", "\\n"),
+        `DTSTART;TZID=Europe/Warsaw:${day}T190000`, `DTEND;TZID=Europe/Warsaw:${day}T200000`,
+      ]) assert.ok(lines.includes(line), line);
+    }
+
+    assert.equal((await GET(new Request(calendarUrl + "invalid"))).status, 404);
+    const wrongNonceToken = await createCancellationToken(id, "wrong-nonce", secret);
+    assert.equal((await GET(new Request(calendarUrl.replace(token, wrongNonceToken)))).status, 404);
+    await db.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ?").bind(id).run();
+    assert.equal((await GET(new Request(calendarUrl))).status, 404);
+  }
+});
 
 for (const source of ["email", "telegram"]) {
   test(`${source}: concurrent booking, cancellation, rebooking and atomic rollback in local D1`, { timeout: 30_000 }, async (t) => {

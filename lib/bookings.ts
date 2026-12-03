@@ -4,7 +4,7 @@ import { createCancellationToken, createNonce, sha256 } from "@/lib/security";
 import { ensureScheduledSession } from "@/lib/class-sessions";
 import { BookingError } from "@/lib/booking-error";
 import { sitePath, type Locale } from "@/messages";
-import { getClassTitle, getValidSlot, type ClassType, type ScheduleSlot } from "@/lib/schedule";
+import { getValidSlot, type ClassType, type ScheduleSlot } from "@/lib/schedule";
 import { telegramClassTitle, telegramText } from "@/lib/telegram-language";
 import type { BookingNotification, NotificationTemplate } from "@/lib/notifications";
 
@@ -70,22 +70,27 @@ export function meetingUrl(
   }
 }
 
+export function personalCalendarText(classType: ClassType, meetUrl?: string, locale: Locale = "en") {
+  const joinEarly = telegramText[locale].joinEarly;
+  return {
+    title: `Pilates by Anastasia — ${telegramClassTitle(locale, classType)}`,
+    description: meetUrl ? `Google Meet: ${meetUrl}\n\n${joinEarly}` : joinEarly,
+  };
+}
+
 export function personalGoogleCalendarUrl(notification: PersonalCalendarDetails, locale?: Locale): string {
   const [year, month, day] = notification.classDate.split("-");
   const [hour, minute] = notification.classTime.split(":").map(Number);
   const start = `${year}${month}${day}T${String(hour).padStart(2, "0")}${String(minute).padStart(2, "0")}00`;
   const endMinutes = hour * 60 + minute + 60;
   const end = `${year}${month}${day}T${String(Math.floor(endMinutes / 60)).padStart(2, "0")}${String(endMinutes % 60).padStart(2, "0")}00`;
-  const title = locale ? telegramClassTitle(locale, notification.classType) : getClassTitle(notification.classType);
-  const joinEarly = telegramText[locale ?? "ru"].joinEarly;
+  const { title, description } = personalCalendarText(notification.classType, notification.meetUrl, locale);
   const query = new URLSearchParams({
     action: "TEMPLATE",
-    text: `Pilates by Anastasia — ${title}`,
+    text: title,
     dates: `${start}/${end}`,
     ctz: notification.timezone,
-    details: notification.meetUrl
-      ? `Google Meet: ${notification.meetUrl}\n\n${joinEarly}`
-      : joinEarly,
+    details: description,
   });
   return `https://calendar.google.com/calendar/render?${query.toString()}`;
 }
