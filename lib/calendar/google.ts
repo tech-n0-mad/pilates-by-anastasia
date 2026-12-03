@@ -1,7 +1,8 @@
 import { adminDiagnostic } from "@/lib/admin-diagnostic";
 import { getGoogleAccessToken } from "@/lib/google-oauth";
 import type { RuntimeEnv } from "@/lib/runtime-env";
-import { getClassTitle, type ScheduleSlot } from "@/lib/schedule";
+import { CLASS_SCHEDULE, type ScheduleSlot } from "@/lib/schedule";
+import { messages, type Locale } from "@/messages";
 import {
   CalendarProviderError,
   type CalendarEvent,
@@ -68,11 +69,16 @@ function parseGoogleEvent(event: GoogleEvent): CalendarEvent {
   };
 }
 
+const instructorCalendarDescriptions = {
+  en: "Online Mat Pilates class with Anastasia. Duration: 60 minutes. Equipment: a mat.",
+  ru: "Онлайн-занятие Mat Pilates с Анастасией. Продолжительность: 60 минут. Оборудование: коврик.",
+} satisfies Record<Locale, string>;
+
 function eventDetails(sessionId: string, slot: ScheduleSlot) {
+  const locale = CLASS_SCHEDULE[slot.classType].teachingLanguage;
   return {
-    summary: `${getClassTitle(slot.classType)} — Pilates by Anastasia`,
-    description:
-      "Онлайн-занятие Mat Pilates с Анастасией. Продолжительность: 60 минут. Оборудование: коврик.",
+    summary: `${messages[locale].schedule.names[slot.classType]} — Pilates by Anastasia`,
+    description: instructorCalendarDescriptions[locale],
     start: {
       dateTime: `${slot.date}T${slot.time}:00`,
       timeZone: "Europe/Warsaw",
