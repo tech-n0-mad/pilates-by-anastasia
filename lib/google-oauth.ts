@@ -1,7 +1,8 @@
+import { AdminDiagnosticError, adminDiagnostic } from "@/lib/admin-diagnostic";
 import type { RuntimeEnv } from "@/lib/runtime-env";
 
 function requireValue(value: string | undefined, name: string): string {
-  if (!value?.trim()) throw new Error(`Google OAuth is not configured: missing ${name}`);
+  if (!value?.trim()) throw new AdminDiagnosticError(adminDiagnostic("missingSetting", [name]));
   return value.trim();
 }
 
@@ -23,7 +24,7 @@ export async function getGoogleAccessToken(env: RuntimeEnv): Promise<string> {
   };
   if (!response.ok || !payload.access_token) {
     const detail = payload.error_description ?? payload.error ?? String(response.status);
-    throw new Error(`Google OAuth authorization failed: ${detail}`);
+    throw new AdminDiagnosticError(adminDiagnostic("googleOAuthFailed", [], detail));
   }
   return payload.access_token;
 }

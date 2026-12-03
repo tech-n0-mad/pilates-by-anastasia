@@ -1,3 +1,4 @@
+import { AdminDiagnosticError, adminDiagnostic, storedAdminError } from "@/lib/admin-diagnostic";
 import { createNotificationProvider, type BookingNotification, type NotificationTemplate } from "@/lib/notifications";
 import type { RuntimeEnv } from "@/lib/runtime-env";
 import { requireDb } from "@/lib/runtime-env";
@@ -79,7 +80,7 @@ function telegramNotificationText(template: NotificationTemplate, payload: Booki
   if (template === "booking_reminder") {
     return `${copy.reminder} 🌿\n\n${title}\n${time}\n${meet}`;
   }
-  throw new Error("Unknown Telegram notification template");
+  throw new AdminDiagnosticError(adminDiagnostic("telegramTemplateUnknown"));
 }
 
 export async function sendTelegramMessage(
@@ -88,7 +89,7 @@ export async function sendTelegramMessage(
   text: string,
   replyMarkup?: unknown,
 ): Promise<void> {
-  if (!env.TELEGRAM_BOT_TOKEN) throw new Error("Telegram is not configured: missing TELEGRAM_BOT_TOKEN");
+  if (!env.TELEGRAM_BOT_TOKEN) throw new AdminDiagnosticError(adminDiagnostic("missingSetting", ["TELEGRAM_BOT_TOKEN"]));
   const response = await fetch(
     `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,
     {
@@ -103,7 +104,7 @@ export async function sendTelegramMessage(
     },
   );
   if (!response.ok) {
-    throw new Error(`Telegram delivery failed (${response.status}): ${(await response.text()).slice(0, 300)}`);
+    throw new AdminDiagnosticError(adminDiagnostic("telegramDeliveryFailed", [response.status], await response.text()));
   }
 }
 
@@ -144,10 +145,10 @@ export async function processOutbox(env: RuntimeEnv, limit = 10): Promise<number
   await db
     .prepare(
       `UPDATE notification_outbox SET status = 'failed', next_attempt_at = ?,
-       last_error = 'Delivery interrupted; queued for retry', updated_at = ?
+       last_error = ?, updated_at = ?
        WHERE status = 'processing' AND updated_at < ?`,
     )
-    .bind(now, now, now - 5 * 60 * 1000)
+    .bind(now, adminDiagnostic("deliveryInterrupted"), now, now - 5 * 60 * 1000)
     .run();
   const rows = await db
     .prepare(
@@ -197,7 +198,7 @@ export async function processOutbox(env: RuntimeEnv, limit = 10): Promise<number
         .bind(
           attempts,
           Date.now() + retryDelay,
-          error instanceof Error ? error.message.slice(0, 500) : "Unknown delivery error",
+          storedAdminError(error, "deliveryUnknown"),
           Date.now(),
           row.id,
         )

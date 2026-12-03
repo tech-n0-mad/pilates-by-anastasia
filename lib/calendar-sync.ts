@@ -1,3 +1,4 @@
+import { AdminDiagnosticError, adminDiagnostic, storedAdminError } from "@/lib/admin-diagnostic";
 import { createCalendarProvider, type CalendarEvent } from "@/lib/calendar";
 import { isCalendarConfigured, requireDb, type RuntimeEnv } from "@/lib/runtime-env";
 import {
@@ -42,7 +43,7 @@ async function saveEvent(
   sessionId: string,
   event: CalendarEvent,
 ): Promise<"synced" | "pending"> {
-  if (event.cancelled) throw new Error("Событие было удалено непосредственно в Google Calendar");
+  if (event.cancelled) throw new AdminDiagnosticError(adminDiagnostic("calendarManuallyDeleted"));
   const status: "synced" | "pending" = event.meetUrl ? "synced" : "pending";
   await requireDb(env)
     .prepare(
@@ -65,13 +66,13 @@ async function saveEvent(
 }
 
 async function saveError(env: RuntimeEnv, sessionId: string, error: unknown): Promise<void> {
-  const message = error instanceof Error ? error.message : "Неизвестная ошибка Calendar";
+  const message = storedAdminError(error, "calendarUnknown");
   await requireDb(env)
     .prepare(
       `UPDATE class_sessions SET calendar_sync_status = 'error',
        calendar_last_error = ?, calendar_synced_at = ?, updated_at = ? WHERE id = ?`,
     )
-    .bind(message.slice(0, 500), Date.now(), Date.now(), sessionId)
+    .bind(message, Date.now(), Date.now(), sessionId)
     .run();
 }
 
@@ -133,7 +134,7 @@ async function syncRows(
 
 export async function syncCalendarHorizon(env: RuntimeEnv): Promise<CalendarSyncResult> {
   if (!isCalendarConfigured(env)) {
-    throw new Error("Google Calendar ещё не настроен");
+    throw new AdminDiagnosticError(adminDiagnostic("calendarNotConfigured"));
   }
   await ensureCalendarHorizon(env);
   const slots = buildUpcomingSlots(new Date(), 35);
@@ -153,7 +154,7 @@ export async function syncCalendarSession(
   env: RuntimeEnv,
   sessionId: string,
 ): Promise<CalendarSyncResult> {
-  if (!isCalendarConfigured(env)) throw new Error("Google Calendar ещё не настроен");
+  if (!isCalendarConfigured(env)) throw new AdminDiagnosticError(adminDiagnostic("calendarNotConfigured"));
   const row = await requireDb(env)
     .prepare(
       `SELECT id, class_date, class_type, class_time, status, google_calendar_event_id
@@ -161,7 +162,7 @@ export async function syncCalendarSession(
     )
     .bind(sessionId)
     .first<CalendarSessionRow>();
-  if (!row) throw new Error("Занятие не найдено");
+  if (!row) throw new AdminDiagnosticError(adminDiagnostic("calendarClassNotFound"));
   await requireDb(env)
     .prepare(
       `UPDATE class_sessions SET calendar_sync_status = 'pending',

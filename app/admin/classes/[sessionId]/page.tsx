@@ -1,3 +1,8 @@
+import { formatAdminDiagnostic } from "@/lib/admin-diagnostic";
+import { dateLocale, messages } from "@/messages";
+import { getAdminLocale } from "@/lib/admin-locale";
+import { adminMessages } from "@/messages/admin";
+import { AdminLanguage } from "@/app/admin/AdminLanguage";
 import { env } from "cloudflare:workers";
 import Link from "next/link";
 import { chatGPTSignOutPath, requireChatGPTUser } from "@/app/chatgpt-auth";
@@ -14,7 +19,7 @@ import {
 } from "@/lib/class-sessions";
 import { isCalendarConfigured, type RuntimeEnv } from "@/lib/runtime-env";
 import type { CalendarSyncStatus } from "@/lib/calendar-sync";
-import { formatClassDate, getClassTitle } from "@/lib/schedule";
+import { formatClassDate } from "@/lib/schedule";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +46,8 @@ async function ClassSessionContent({
   sessionId: string;
   action?: string;
 }) {
+  const locale = await getAdminLocale();
+  const copy = adminMessages[locale];
   const user = await requireChatGPTUser(`/admin/classes/${sessionId}`);
   const runtimeEnv = env as RuntimeEnv;
   const configuredAdmin = runtimeEnv.ADMIN_EMAIL?.trim().toLocaleLowerCase("en-US");
@@ -48,10 +55,10 @@ async function ClassSessionContent({
     return (
       <main className="adminShell">
         <section className="adminEmpty">
-          <p className="eyebrow">ЗАЩИЩЁННЫЙ РАЗДЕЛ</p>
-          <h1>Нет доступа</h1>
-          <p>Этот аккаунт не имеет доступа к управлению занятиями.</p>
-          <a href={chatGPTSignOutPath("/")}>Выйти из аккаунта</a>
+          <p className="eyebrow">{copy.protectedArea}</p>
+          <h1>{copy.accessDenied}</h1>
+          <p>{copy.classesDenied}</p>
+          <a href={chatGPTSignOutPath("/")}>{copy.signOutAccount}</a>
         </section>
       </main>
     );
@@ -62,8 +69,8 @@ async function ClassSessionContent({
     return (
       <main className="adminShell">
         <section className="adminEmpty">
-          <h1>Занятие не найдено</h1>
-          <Link href="/admin">Вернуться в админку</Link>
+          <h1>{copy.classNotFound}</h1>
+          <Link href="/admin">{copy.backToAdmin}</Link>
         </section>
       </main>
     );
@@ -101,7 +108,7 @@ async function ClassSessionContent({
   const bookings = bookingsResult.results;
   const sessionStatus = session?.status ?? "scheduled";
   const ended = hasSessionEnded(parsed.classDate, classTime);
-  const notice = actionMessage(action);
+  const notice = actionMessage(locale, action);
   const calendarStatus = session?.calendar_sync_status ?? "pending";
   const calendarConfigured = isCalendarConfigured(runtimeEnv);
   const failedDeliveries = Number(failedResult?.count ?? 0);
@@ -110,17 +117,17 @@ async function ClassSessionContent({
     <main className="adminShell">
       <header className="adminHeader classSessionHeader adminHeaderWithNavigation">
         <div>
-          <AdminBrand />
-          <Link className="adminBackLink" href="/admin">← Все занятия</Link>
-          <h1>{getClassTitle(parsed.classType)}</h1>
+          <AdminBrand copy={copy} />
+          <Link className="adminBackLink" href="/admin">{copy.allClasses}</Link>
+          <h1>{messages[locale].schedule.names[parsed.classType]}</h1>
           <p className="classSessionDate">
-            {formatClassDate(parsed.classDate)} · {classTime} · Europe/Warsaw
+            {formatClassDate(parsed.classDate, dateLocale[locale])} · {classTime} · Europe/Warsaw
           </p>
-          <AdminNavigation active="schedule" failedDeliveries={failedDeliveries} />
+          <AdminNavigation copy={copy} active="schedule" failedDeliveries={failedDeliveries} />
         </div>
-        <div className="adminAccount">
+        <div className="adminAccount"><AdminLanguage locale={locale} label={copy.language} />
           <span>{user.email}</span>
-          <a href={chatGPTSignOutPath("/")}>Выйти</a>
+          <a href={chatGPTSignOutPath("/")}>{copy.signOut}</a>
         </div>
       </header>
 
@@ -132,80 +139,80 @@ async function ClassSessionContent({
         <div className="adminIntegrationHead">
           <div>
             <p className="adminKicker">GOOGLE CALENDAR</p>
-            <h2>Google Calendar и Meet</h2>
+            <h2>{copy.calendarMeet}</h2>
           </div>
           <span className={`integrationBadge ${calendarStatus === "synced" ? "connected" : "attention"}`}>
             {calendarStatus === "synced"
-              ? "Синхронизировано"
+              ? copy.calendarSynced
               : calendarStatus === "error"
-                ? "Ошибка"
-                : "Ожидает"}
+                ? copy.error
+                : copy.calendarPending}
           </span>
         </div>
         {sessionStatus === "cancelled" && calendarStatus === "synced" ? (
-          <p>Событие удалено из календаря.</p>
+          <p>{copy.calendarEventRemoved}</p>
         ) : (
           <>
             {session?.meet_url && (
               <p>
                 <a href={session.meet_url} target="_blank" rel="noreferrer">
-                  Открыть Google Meet <span className="externalArrow" aria-hidden="true">{"\u2197\uFE0E"}</span>
+                  {copy.openMeet} <span className="externalArrow" aria-hidden="true">{"\u2197\uFE0E"}</span>
                 </a>
               </p>
             )}
           </>
         )}
         {session?.calendar_last_error && (
-          <p className="integrationError">{session.calendar_last_error}</p>
+          <p className="integrationError">{formatAdminDiagnostic(session.calendar_last_error, locale)}</p>
         )}
         {calendarConfigured ? (
           <form action="/api/admin/calendar/sync" method="post">
             <input type="hidden" name="session_id" value={sessionId} />
             <button className="button secondary" type="submit">
-              {calendarStatus === "error" ? "Повторить синхронизацию" : "Синхронизировать заново"}
+              {calendarStatus === "error" ? copy.retrySync : copy.resync}
             </button>
           </form>
         ) : (
-          <p>Интеграция ещё не настроена; используется резервная Meet-ссылка.</p>
+          <p>{copy.calendarFallback}</p>
         )}
       </section>}
 
       {sessionStatus === "cancelled" ? (
         <section className="adminNotice classCancelledNotice">
-          <h2>Занятие отменено</h2>
+          <h2>{copy.classCancelled}</h2>
           {session?.cancellation_note && <p>{session.cancellation_note}</p>}
-          <p>Новые записи закрыты, активные участники уведомлены.</p>
+          <p>{copy.classCancelledNote}</p>
         </section>
       ) : !ended ? (
         <section className="classSessionActions">
           <div>
-            <p className="adminKicker">РАССЫЛКА</p>
-            <h2>Действия до занятия</h2>
-            <p>Можно отправить напоминания отдельным участникам в таблице ниже.</p>
+            <p className="adminKicker">{copy.messagingKicker}</p>
+            <h2>{copy.beforeClass}</h2>
+            <p>{copy.individualReminderNote}</p>
           </div>
           <details className="classCancelPanel">
-            <summary>Отменить всё занятие</summary>
+            <summary>{copy.cancelClass}</summary>
             <form action="/api/admin/classes/cancel" method="post">
               <input type="hidden" name="session_id" value={sessionId} />
               <label>
-                <span>Причина или пояснение — необязательно</span>
+                <span>{copy.cancellationReason}</span>
                 <textarea
                   name="cancellation_note"
                   maxLength={500}
                   rows={4}
-                  placeholder="Например: занятие отменено по личным обстоятельствам."
+                  placeholder={copy.cancellationExample}
                 />
               </label>
-              <p>Все активные записи будут отменены, участники получат уведомления.</p>
+              <p>{copy.cancelClassNote}</p>
               <button className="adminDangerButton" type="submit">
-                Подтвердить отмену занятия
+                {copy.confirmClassCancellation}
               </button>
             </form>
           </details>
         </section>
       ) : null}
 
-      <AttendanceManager sessionId={sessionId} bookings={bookings} ended={ended} sessionStatus={sessionStatus} />
+      <AttendanceManager copy={copy} sessionId={sessionId} bookings={bookings} ended={ended} sessionStatus={sessionStatus} />
     </main>
   );
 }

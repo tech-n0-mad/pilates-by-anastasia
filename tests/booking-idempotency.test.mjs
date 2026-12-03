@@ -5,27 +5,43 @@ import test from "node:test";
 import vm from "node:vm";
 import { Miniflare } from "miniflare";
 import ts from "typescript";
+import React from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import { renderToReadableStream } from "react-dom/server";
 
-function loadBookingModules(env, fetch = () => { throw new Error("External delivery is disabled"); }) {
+function loadBookingModules(env, fetch = () => { throw new Error("External delivery is disabled"); }, adminRequest) {
   const modules = new Map();
   const root = new URL("../", import.meta.url);
   function load(path, parent = root) {
     if (path === "cloudflare:workers") return { env };
+    if (adminRequest) {
+      if (path === "react") return React;
+      if (path === "react/jsx-runtime") return jsxRuntime;
+      if (path.endsWith(".css")) return {};
+      if (path === "next/link") return { default: (props) => React.createElement("a", props) };
+      if (path === "next/headers") return {
+        headers: async () => new Headers(adminRequest.email ? { "oai-authenticated-user-email": adminRequest.email } : {}),
+        cookies: async () => ({ get: () => ({ value: adminRequest.locale }) }),
+      };
+      if (path === "next/navigation") return { redirect: (url) => { throw new Error(url); } };
+    }
     assert.ok(path.startsWith("@/") || path.startsWith("."), path);
     const base = path.startsWith("@/") ? new URL(path.slice(2), root) : new URL(path, parent);
     const sibling = new URL(`${base.href}.ts`);
-    const file = existsSync(sibling) ? sibling : new URL(`${base.href}/index.ts`);
+    const component = new URL(`${base.href}.tsx`);
+    const file = existsSync(sibling) ? sibling : existsSync(component) ? component : new URL(`${base.href}/index.ts`);
     if (modules.has(file.href)) return modules.get(file.href).exports;
     const loaded = { exports: {} };
     modules.set(file.href, loaded);
     const source = readFileSync(file, "utf8");
     const { outputText } = ts.transpileModule(source, {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
     });
     vm.runInNewContext(outputText, {
       module: loaded, exports: loaded.exports, require: (id) => load(id, file),
       Error, crypto, TextEncoder, btoa, atob, URL, URLSearchParams,
       Request, Response, fetch,
+      document: adminRequest?.document, window: adminRequest?.window,
     }, { filename: path });
     return loaded.exports;
   }
@@ -626,4 +642,97 @@ test("rebooking replaces an unsent automatic reminder and allows a new one after
   await processOutbox(env);
   assert.equal(reminders.length, 2);
   assert.match(reminders[1].html, /lang="ru"/);
+});
+
+test("Admin pages and feedback follow the selected language on isolated data", { timeout: 30_000 }, async (t) => {
+  const db = await localDb(t);
+  const adminEmail = "admin@example.test";
+  const request = {
+    email: adminEmail,
+    document: {
+      set cookie(value) {
+        assert.match(value, /Path=\/admin;.*SameSite=Lax; Secure/);
+        request.locale = value.split(";")[0].split("=")[1];
+      },
+    },
+    window: { location: { protocol: "https:", reload: () => { reloaded = true; } } },
+  };
+  let reloaded = false;
+  const env = { DB: db, ADMIN_EMAIL: adminEmail, CRON_SECRET: "isolated-cron-secret" };
+  const load = loadBookingModules(env, undefined, request);
+  const { adminDiagnostic } = load("@/lib/admin-diagnostic");
+  const { formatAdminTimestamp } = load("@/lib/admin-locale");
+  const { AdminLanguage } = load("@/app/admin/AdminLanguage");
+  const { POST: sync } = load("@/app/api/cron/calendar-sync/route");
+  const { POST: attendance } = load("@/app/api/admin/classes/attendance/route");
+  const { default: Layout } = load("@/app/admin/layout");
+  const classDate = "2026-01-13";
+  const sessionId = classDate + "_beginner";
+  const participant = "Isolated Participant";
+  const providerDetail = "provider detail: invalid_grant";
+  const timestamp = Date.UTC(2026, 0, 13, 23, 30);
+  const { buildUpcomingSlots, getSessionId } = load("@/lib/schedule");
+  const upcoming = buildUpcomingSlots()[0];
+  const upcomingId = getSessionId(upcoming.date, upcoming.classType);
+
+  await db.prepare(`INSERT INTO bookings
+    (id, identity_key, source, attendee_name, class_date, class_type, class_time, status,
+     attendance_status, cancellation_nonce_hash, created_at, updated_at)
+    VALUES ('isolated-booking', 'isolated-identity', 'email', ?, ?, 'beginner', '19:00',
+            'booked', 'attended', 'isolated-hash', 0, 0)`).bind(participant, classDate).run();
+  await db.prepare(`INSERT INTO notification_outbox
+    (id, channel, recipient, template, payload, status, last_error, next_attempt_at, created_at, updated_at)
+    VALUES ('isolated-notification', 'email', 'participant@example.test', 'booking_confirmation',
+            '{}', 'failed', ?, ?, ?, ?)`)
+    .bind(adminDiagnostic("googleOAuthFailed", [], providerDetail), timestamp, timestamp, timestamp).run();
+  assert.equal((await sync(new Request("https://example.test/api/cron/calendar-sync", {
+    method: "POST", headers: { authorization: "Bearer " + env.CRON_SECRET },
+  }))).status, 200);
+
+  async function render(path, action, id = sessionId) {
+    const { default: Page } = load("@/app/admin/" + path);
+    const page = await Page({ searchParams: Promise.resolve({ action }), params: Promise.resolve({ sessionId: id }) });
+    const stream = await renderToReadableStream(await Layout({ children: page }));
+    await stream.allReady;
+    return new Response(stream).text();
+  }
+
+  for (const locale of ["en", "ru", "en"]) {
+    if (locale !== (request.locale ?? "en")) {
+      reloaded = false;
+      const switcher = AdminLanguage({ locale: request.locale, label: "Language" });
+      switcher.props.children.find((button) => button.props.lang === locale).props.onClick();
+      assert.equal(reloaded, true);
+    }
+    const russian = locale === "ru";
+    const schedule = await render("page");
+    assert.match(schedule, new RegExp(`<html lang="${locale}"`));
+    assert.match(schedule, russian ? /Посещаемость участников/ : /Participant attendance/);
+    assert.ok(schedule.includes(participant));
+    assert.match(schedule, /Europe\/Warsaw/);
+    const activeLanguage = locale === "ru" ? "Русский" : "English";
+    assert.match(schedule, new RegExp(`aria-label="${activeLanguage}" aria-pressed="true"`));
+
+    const details = await render("classes/[sessionId]/page", "attendance_updated");
+    assert.match(details, russian ? /Отметить всех пришедшими/ : /Mark all as attended/);
+    assert.match(details, russian ? /Посещаемость сохранена/ : /Attendance saved/);
+    assert.doesNotMatch(details, /Google Calendar and Meet|Google Calendar и Meet/);
+    const upcomingDetails = await render("classes/[sessionId]/page", undefined, upcomingId);
+    assert.match(upcomingDetails, russian ? /пока никто не записан/ : /No bookings for this class yet/);
+
+    const settings = await render("settings/page", "telegram_error");
+    assert.match(settings, russian ? /Синхронизация Calendar отключена/ : /Calendar sync is disabled/);
+    assert.match(settings, russian ? /Не удалось подключить Telegram webhook/ : /Could not connect the Telegram webhook/);
+
+    const delivery = await render("delivery/page");
+    assert.match(delivery, russian ? /Не удалось авторизоваться через Google OAuth/ : /Google OAuth authorization failed/);
+    assert.ok(delivery.includes(providerDetail));
+    assert.ok(delivery.includes(formatAdminTimestamp(timestamp, locale)));
+    assert.match(formatAdminTimestamp(timestamp, locale), /14[./]01[./]2026.*00:30/);
+
+    request.email = "visitor@example.test";
+    assert.match(await render("page"), russian ? /Нет доступа/ : /Access denied/);
+    assert.equal((await attendance(new Request("https://example.test/api/admin/classes/attendance", { method: "POST" }))).status, 403);
+    request.email = adminEmail;
+  }
 });

@@ -39,14 +39,14 @@ export async function POST(request: Request): Promise<Response> {
 
   if (result === "invalid") {
     return wantsJson
-      ? Response.json({ ok: false, error: "Запись не найдена" }, { status: 404 })
+      ? Response.json({ ok: false, error: "booking_not_found" }, { status: 404 })
       : new Response("Booking not found", { status: 404 });
   }
   if (wantsJson) {
     return Response.json(
       result === "updated"
         ? { ok: true }
-        : { ok: false, error: "Занятие ещё не закончилось" },
+        : { ok: false, error: "attendance_too_early" },
       { status: result === "updated" ? 200 : 409 },
     );
   }

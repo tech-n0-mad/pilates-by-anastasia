@@ -1,3 +1,4 @@
+import { adminDiagnostic } from "@/lib/admin-diagnostic";
 import { requireDb, getRuntimeEnv } from "@/lib/runtime-env";
 import { recordSystemJob } from "@/lib/system-jobs";
 
@@ -20,7 +21,7 @@ export async function POST(request: Request): Promise<Response> {
       db.prepare("DELETE FROM booking_rate_limits WHERE updated_at < ?").bind(Date.now() - 2 * 24 * 60 * 60 * 1000),
     ]);
     const removed = results.reduce((total, result) => total + Number(result.meta.changes ?? 0), 0);
-    await recordSystemJob(env, "data_retention", "ok", startedAt, `Удалено устаревших технических записей: ${removed}.`);
+    await recordSystemJob(env, "data_retention", "ok", startedAt, adminDiagnostic("retentionResult", [removed]));
     return Response.json({ ok: true, removed });
   } catch (error) {
     await recordSystemJob(env, "data_retention", "error", startedAt, undefined, error);

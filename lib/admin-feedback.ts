@@ -1,38 +1,50 @@
+import type { Locale } from "@/messages";
+
 export type AdminFeedbackTone = "success" | "error";
 
-export function actionMessage(action?: string): string | null {
-  if (action === "class_cancelled") {
-    return "Занятие отменено, участники получили уведомления.";
-  }
-  if (action === "class_already_cancelled") return "Занятие уже было отменено.";
-  if (action === "attendance_updated") return "Посещаемость сохранена.";
-  if (action === "attendance_too_early") {
-    return "Посещаемость можно отметить после завершения занятия.";
-  }
-  if (action === "cancelled") {
-    return "Запись отменена. Уведомления участнику и администратору отправлены.";
-  }
-  if (action === "already_cancelled") return "Эта запись уже была отменена.";
-  if (action === "retried") return "Повторная отправка выполнена.";
-  if (action === "reminder_queued") return "Напоминание отправлено участнику.";
-  if (action === "reminder_unavailable") return "Напоминание нельзя отправить для этой записи.";
-  if (action === "calendar_synced") return "Google Calendar синхронизирован.";
-  if (action === "calendar_pending") {
-    return "События созданы. Google Meet ещё готовится для части занятий — повторите синхронизацию чуть позже.";
-  }
-  if (action === "calendar_error") {
-    return "Часть событий не синхронизировалась. Ошибки показаны в настройках Calendar.";
-  }
-  if (action === "calendar_not_configured") {
-    return "Google Calendar ещё не настроен полностью.";
-  }
-  if (action === "telegram_connected") return "Telegram webhook подключён.";
-  if (action === "telegram_error") return "Не удалось подключить Telegram webhook. Проверьте настройки в этом разделе.";
-  return null;
+const en = {
+  class_cancelled: "Class cancelled. Participant notifications were queued.",
+  class_already_cancelled: "This class was already cancelled.",
+  attendance_updated: "Attendance saved.",
+  attendance_too_early: "Attendance can be marked after the class ends.",
+  cancelled: "Booking cancelled. Notifications were queued.",
+  already_cancelled: "This booking was already cancelled.",
+  retried: "Delivery retry completed.",
+  reminder_queued: "Reminder queued for the participant.",
+  reminder_unavailable: "A reminder cannot be sent for this booking.",
+  calendar_synced: "Google Calendar synced.",
+  calendar_pending: "Events were created. Some Google Meet links are still being generated. Try syncing again shortly.",
+  calendar_error: "Some events could not sync. Check Calendar settings for details.",
+  calendar_not_configured: "Google Calendar setup is incomplete.",
+  telegram_connected: "Telegram webhook connected.",
+  telegram_error: "Could not connect the Telegram webhook. Check the settings in this section.",
+};
+
+const ru: typeof en = {
+  class_cancelled: "Занятие отменено. Уведомления участникам поставлены в очередь.",
+  class_already_cancelled: "Занятие уже было отменено.",
+  attendance_updated: "Посещаемость сохранена.",
+  attendance_too_early: "Посещаемость можно отметить после завершения занятия.",
+  cancelled: "Запись отменена. Уведомления поставлены в очередь.",
+  already_cancelled: "Эта запись уже была отменена.",
+  retried: "Повторная отправка выполнена.",
+  reminder_queued: "Напоминание участнику поставлено в очередь.",
+  reminder_unavailable: "Напоминание нельзя отправить для этой записи.",
+  calendar_synced: "Google Calendar синхронизирован.",
+  calendar_pending: "События созданы. Google Meet ещё готовится для части занятий — повторите синхронизацию чуть позже.",
+  calendar_error: "Часть событий не синхронизировалась. Ошибки показаны в настройках Calendar.",
+  calendar_not_configured: "Google Calendar ещё не настроен полностью.",
+  telegram_connected: "Telegram webhook подключён.",
+  telegram_error: "Не удалось подключить Telegram webhook. Проверьте настройки в этом разделе.",
+};
+
+export function actionMessage(locale: Locale, action?: string): string | null {
+  const copy = locale === "ru" ? ru : en;
+  return action && Object.hasOwn(copy, action) ? copy[action as keyof typeof copy] : null;
 }
 
 export function actionTone(action?: string): AdminFeedbackTone {
-  return action === "calendar_error" || action === "calendar_not_configured" || action === "telegram_error"
+  return action && ["calendar_error", "calendar_not_configured", "telegram_error", "attendance_too_early", "reminder_unavailable"].includes(action)
     ? "error"
     : "success";
 }

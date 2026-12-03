@@ -1,3 +1,4 @@
+import { adminDiagnostic } from "@/lib/admin-diagnostic";
 import { getGoogleAccessToken } from "@/lib/google-oauth";
 import type { RuntimeEnv } from "@/lib/runtime-env";
 import { getClassTitle, type ScheduleSlot } from "@/lib/schedule";
@@ -20,7 +21,7 @@ type GoogleEvent = {
 
 function requireCalendarId(env: RuntimeEnv): string {
   const value = env.GOOGLE_CALENDAR_ID?.trim();
-  if (!value) throw new Error("Google Calendar is not configured: missing GOOGLE_CALENDAR_ID");
+  if (!value) throw new CalendarProviderError(adminDiagnostic("missingSetting", ["GOOGLE_CALENDAR_ID"]));
   return value;
 }
 
@@ -52,7 +53,7 @@ async function calendarEventId(sessionId: string): Promise<string> {
 }
 
 function parseGoogleEvent(event: GoogleEvent): CalendarEvent {
-  if (!event.id) throw new CalendarProviderError("Google Calendar returned an event without an ID");
+  if (!event.id) throw new CalendarProviderError(adminDiagnostic("calendarMissingId"));
   const videoEntry = event.conferenceData?.entryPoints?.find(
     (entry) => entry.entryPointType === "video" && entry.uri,
   );
@@ -131,7 +132,7 @@ export class GoogleCalendarProvider implements CalendarProvider {
     if (response.status === 409) return this.getEvent(stableId);
     if (!response.ok) {
       throw new CalendarProviderError(
-        `Google Calendar create failed (${response.status}): ${(await response.text()).slice(0, 400)}`,
+        adminDiagnostic("calendarCreateFailed", [response.status], await response.text()),
         response.status,
       );
     }
@@ -152,7 +153,7 @@ export class GoogleCalendarProvider implements CalendarProvider {
     );
     if (!response.ok) {
       throw new CalendarProviderError(
-        `Google Calendar update failed (${response.status}): ${(await response.text()).slice(0, 400)}`,
+        adminDiagnostic("calendarUpdateFailed", [response.status], await response.text()),
         response.status,
       );
     }
@@ -163,7 +164,7 @@ export class GoogleCalendarProvider implements CalendarProvider {
     const response = await this.request(this.eventUrl(eventId), { method: "GET" });
     if (!response.ok) {
       throw new CalendarProviderError(
-        `Google Calendar read failed (${response.status}): ${(await response.text()).slice(0, 400)}`,
+        adminDiagnostic("calendarReadFailed", [response.status], await response.text()),
         response.status,
       );
     }
@@ -177,7 +178,7 @@ export class GoogleCalendarProvider implements CalendarProvider {
     );
     if (response.ok || response.status === 404 || response.status === 410) return;
     throw new CalendarProviderError(
-      `Google Calendar delete failed (${response.status}): ${(await response.text()).slice(0, 400)}`,
+      adminDiagnostic("calendarDeleteFailed", [response.status], await response.text()),
       response.status,
     );
   }

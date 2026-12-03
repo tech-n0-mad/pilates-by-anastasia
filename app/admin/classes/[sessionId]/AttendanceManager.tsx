@@ -1,5 +1,6 @@
 "use client";
 
+import type { AdminMessages } from "@/messages/admin";
 import { useMemo, useState } from "react";
 import type { AttendanceStatus, ClassSessionStatus } from "@/lib/class-sessions";
 
@@ -15,19 +16,20 @@ type Booking = {
 };
 
 type Props = {
+  copy: AdminMessages;
   sessionId: string;
   bookings: Booking[];
   ended: boolean;
   sessionStatus: ClassSessionStatus;
 };
 
-function attendanceLabel(value: AttendanceStatus): string {
-  if (value === "attended") return "Пришёл";
-  if (value === "no_show") return "Не пришёл";
-  return "Не отмечено";
+function attendanceLabel(value: AttendanceStatus, copy: AdminMessages): string {
+  if (value === "attended") return copy.attended;
+  if (value === "no_show") return copy.noShow;
+  return copy.unmarked;
 }
 
-export function AttendanceManager({ sessionId, bookings: initialBookings, ended, sessionStatus }: Props) {
+export function AttendanceManager({ copy, sessionId, bookings: initialBookings, ended, sessionStatus }: Props) {
   const [bookings, setBookings] = useState(initialBookings);
   const [pending, setPending] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -65,12 +67,18 @@ export function AttendanceManager({ sessionId, bookings: initialBookings, ended,
         headers: { Accept: "application/json" },
         body,
       });
-      const payload = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (!response.ok || !payload?.ok) throw new Error(payload?.error ?? "Не удалось обновить посещаемость");
-      setNotice(bookingId ? "Посещаемость обновлена" : "Все участники отмечены пришедшими");
-    } catch (error) {
+      const payload = (await response.json().catch(() => null)) as { ok?: boolean; error?: "booking_not_found" | "attendance_too_early" } | null;
+      if (!response.ok || !payload?.ok) {
+        setBookings(previous);
+        setNotice(payload?.error === "booking_not_found" ? copy.bookingNotFound
+          : payload?.error === "attendance_too_early" ? copy.attendanceTooEarly
+          : copy.attendanceFailed);
+        return;
+      }
+      setNotice(bookingId ? copy.attendanceSaved : copy.allAttended);
+    } catch {
       setBookings(previous);
-      setNotice(error instanceof Error ? error.message : "Не удалось обновить посещаемость");
+      setNotice(copy.attendanceFailed);
     } finally {
       setPending(null);
     }
@@ -78,20 +86,20 @@ export function AttendanceManager({ sessionId, bookings: initialBookings, ended,
 
   return (
     <>
-      <section className="adminStats" aria-label="Сводка занятия">
-        <article><span>Записано</span><strong>{active.length}</strong></article>
-        <article><span>Пришло</span><strong>{attended}</strong></article>
-        <article><span>Не пришло</span><strong>{noShow}</strong></article>
-        <article><span>Отменено</span><strong>{cancelled}</strong></article>
-        <article><span>Не отмечено</span><strong>{unmarked}</strong></article>
+      <section className="adminStats" aria-label={copy.classSummary}>
+        <article><span>{copy.bookedTotal}</span><strong>{active.length}</strong></article>
+        <article><span>{copy.attendedTotal}</span><strong>{attended}</strong></article>
+        <article><span>{copy.noShowTotal}</span><strong>{noShow}</strong></article>
+        <article><span>{copy.cancelled}</span><strong>{cancelled}</strong></article>
+        <article><span>{copy.unmarked}</span><strong>{unmarked}</strong></article>
       </section>
 
       {sessionStatus !== "cancelled" && ended && (
         <section className="classSessionActions">
           <div>
-            <p className="adminKicker">ПОСЕЩАЕМОСТЬ</p>
-            <h2>Отметить участников</h2>
-            <p>Сначала можно отметить всех, затем изменить отсутствующих.</p>
+            <p className="adminKicker">{copy.attendanceKicker}</p>
+            <h2>{copy.markParticipants}</h2>
+            <p>{copy.markParticipantsNote}</p>
           </div>
           <button
             className="button primary"
@@ -99,7 +107,7 @@ export function AttendanceManager({ sessionId, bookings: initialBookings, ended,
             disabled={pending !== null || active.length === 0}
             onClick={() => updateAttendance("attended")}
           >
-            Отметить всех пришедшими
+            {copy.markAllAttended}
           </button>
         </section>
       )}
@@ -109,8 +117,8 @@ export function AttendanceManager({ sessionId, bookings: initialBookings, ended,
       <section className="adminBookings">
         <div className="adminSectionHead">
           <div>
-            <p className="adminKicker">УЧАСТНИКИ</p>
-            <h2>Участники занятия</h2>
+            <p className="adminKicker">{copy.participantsKicker}</p>
+            <h2>{copy.classParticipants}</h2>
           </div>
           <span>{bookings.length}</span>
         </div>
@@ -118,11 +126,11 @@ export function AttendanceManager({ sessionId, bookings: initialBookings, ended,
           <table className="adminTable classSessionTable">
             <thead>
               <tr>
-                <th>Участник</th>
-                <th>Источник</th>
-                <th>Запись</th>
-                <th>Посещаемость</th>
-                <th>Действия</th>
+                <th>{copy.participant}</th>
+                <th>{copy.source}</th>
+                <th>{copy.booking}</th>
+                <th>{copy.attendance}</th>
+                <th>{copy.actions}</th>
               </tr>
             </thead>
             <tbody>
@@ -134,11 +142,11 @@ export function AttendanceManager({ sessionId, bookings: initialBookings, ended,
                   </td>
                   <td><span className="sourceBadge">{booking.source === "telegram" ? "Telegram" : "Email"}</span></td>
                   <td>
-                    <span className={`statusBadge ${booking.status}`}>{booking.status === "booked" ? "Записан" : "Отменено"}</span>
-                    {booking.cancellation_kind && <small>{booking.cancellation_kind === "class" ? "Отмена занятия" : booking.cancellation_kind === "admin" ? "Администратором" : "Участником"}</small>}
+                    <span className={`statusBadge ${booking.status}`}>{booking.status === "booked" ? copy.booked : copy.cancelled}</span>
+                    {booking.cancellation_kind && <small>{booking.cancellation_kind === "class" ? copy.classCancellation : booking.cancellation_kind === "admin" ? copy.cancelledByAdmin : copy.cancelledByParticipant}</small>}
                   </td>
                   <td>
-                    {booking.status === "cancelled" ? <span className="adminMuted">Не учитывается</span> : <span className={`attendanceBadge ${booking.attendance_status}`}>{attendanceLabel(booking.attendance_status)}</span>}
+                    {booking.status === "cancelled" ? <span className="adminMuted">{copy.attendanceExcluded}</span> : <span className={`attendanceBadge ${booking.attendance_status}`}>{attendanceLabel(booking.attendance_status, copy)}</span>}
                   </td>
                   <td>
                     <div className="adminRowActions">
@@ -147,19 +155,19 @@ export function AttendanceManager({ sessionId, bookings: initialBookings, ended,
                           <form action="/api/admin/bookings/remind" method="post">
                             <input type="hidden" name="booking_id" value={booking.id} />
                             <input type="hidden" name="session_id" value={sessionId} />
-                            <button className="adminTextButton" type="submit">Отправить напоминание</button>
+                            <button className="adminTextButton" type="submit">{copy.sendReminder}</button>
                           </form>
                           <form action="/api/admin/bookings/cancel" method="post">
                             <input type="hidden" name="booking_id" value={booking.id} />
                             <input type="hidden" name="session_id" value={sessionId} />
-                            <button className="adminTextButton" type="submit">Отменить запись</button>
+                            <button className="adminTextButton" type="submit">{copy.cancelBooking}</button>
                           </form>
                         </>
                       )}
                       {booking.status === "booked" && ended && (
                         <div className="attendanceActions">
-                          <button className="adminTextButton" type="button" disabled={pending !== null} onClick={() => updateAttendance("attended", booking.id)}>Пришёл</button>
-                          <button className="adminTextButton" type="button" disabled={pending !== null} onClick={() => updateAttendance("no_show", booking.id)}>Не пришёл</button>
+                          <button className="adminTextButton" type="button" disabled={pending !== null} onClick={() => updateAttendance("attended", booking.id)}>{copy.attended}</button>
+                          <button className="adminTextButton" type="button" disabled={pending !== null} onClick={() => updateAttendance("no_show", booking.id)}>{copy.noShow}</button>
                         </div>
                       )}
                       {booking.status === "cancelled" && <span className="adminMuted">—</span>}
@@ -167,7 +175,7 @@ export function AttendanceManager({ sessionId, bookings: initialBookings, ended,
                   </td>
                 </tr>
               ))}
-              {!bookings.length && <tr><td colSpan={5}><p className="adminMuted">На это занятие пока никто не записан.</p></td></tr>}
+              {!bookings.length && <tr><td colSpan={5}><p className="adminMuted">{copy.noBookings}</p></td></tr>}
             </tbody>
           </table>
         </div>

@@ -1,3 +1,4 @@
+import { storedAdminError } from "@/lib/admin-diagnostic";
 import { requireDb, type RuntimeEnv } from "@/lib/runtime-env";
 
 export type SystemJobName = "calendar_sync" | "reminders" | "data_retention";
@@ -11,7 +12,7 @@ export async function recordSystemJob(
   summary?: string,
   error?: unknown,
 ): Promise<void> {
-  const lastError = error instanceof Error ? error.message.slice(0, 500) : error ? "Неизвестная ошибка" : null;
+  const lastError = error ? storedAdminError(error, "jobUnknown") : null;
   await requireDb(env).prepare(
     `INSERT INTO system_jobs (name, status, last_run_at, duration_ms, summary, last_error)
      VALUES (?, ?, ?, ?, ?, ?)

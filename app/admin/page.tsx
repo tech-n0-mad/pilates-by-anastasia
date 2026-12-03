@@ -1,3 +1,7 @@
+import { dateLocale, messages, type Locale } from "@/messages";
+import { getAdminLocale } from "@/lib/admin-locale";
+import { adminMessages } from "@/messages/admin";
+import { AdminLanguage } from "@/app/admin/AdminLanguage";
 import { env } from "cloudflare:workers";
 import Link from "next/link";
 import { chatGPTSignOutPath, requireChatGPTUser } from "@/app/chatgpt-auth";
@@ -11,7 +15,6 @@ import type { RuntimeEnv } from "@/lib/runtime-env";
 import {
   buildUpcomingSlots,
   formatClassDate,
-  getClassTitle,
   getSessionId,
   type ClassType,
   type ScheduleSlot,
@@ -51,28 +54,19 @@ function warsawToday(): string {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-function slotFromBooking(booking: BookingRow): ScheduleSlot {
-  return {
-    date: booking.class_date,
-    day: booking.class_type === "beginner" ? "ВТ" : "СБ",
-    time: booking.class_type === "beginner" ? "19:00" : "09:00",
-    classType: booking.class_type,
-    level: booking.class_type === "beginner" ? "Для начинающих" : "Для продолжающих",
-    title: getClassTitle(booking.class_type),
-  };
-}
-
-function monthLabel(date: string): string {
+function monthLabel(date: string, locale: Locale): string {
   const [year, month] = date.split("-").map(Number);
-  const label = new Intl.DateTimeFormat("ru-RU", {
+  const label = new Intl.DateTimeFormat(dateLocale[locale], {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(Date.UTC(year, month - 1, 1))).replace(/ г\.$/u, "");
-  return `${label.slice(0, 1).toLocaleUpperCase("ru-RU")}${label.slice(1)}`;
+  return `${label.slice(0, 1).toLocaleUpperCase(locale)}${label.slice(1)}`;
 }
 
 async function AdminContent({ params }: { params: AdminSearchParams }) {
+  const locale = await getAdminLocale();
+  const copy = adminMessages[locale];
   const user = await requireChatGPTUser("/admin");
   const runtimeEnv = env as RuntimeEnv;
   const configuredAdmin = runtimeEnv.ADMIN_EMAIL?.trim().toLocaleLowerCase("en-US");
@@ -80,10 +74,10 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
     return (
       <main className="adminShell">
         <section className="adminEmpty">
-          <p className="eyebrow">ЗАЩИЩЁННЫЙ РАЗДЕЛ</p>
-          <h1>Нет доступа</h1>
-          <p>Этот аккаунт не имеет доступа к админке.</p>
-          <a href={chatGPTSignOutPath("/admin")}>Выйти из аккаунта</a>
+          <p className="eyebrow">{copy.protectedArea}</p>
+          <h1>{copy.accessDenied}</h1>
+          <p>{copy.scheduleDenied}</p>
+          <a href={chatGPTSignOutPath("/admin")}>{copy.signOutAccount}</a>
         </section>
       </main>
     );
@@ -107,11 +101,15 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
   const today = warsawToday();
   const allBookings = bookingResult.results;
   const sessionOverrides = new Map(sessionResult.results.map((row) => [row.id, row]));
-  const slotsById = new Map<string, ScheduleSlot>();
+  const slotsById = new Map<string, Pick<ScheduleSlot, "date" | "time" | "classType">>();
   for (const slot of buildUpcomingSlots()) slotsById.set(getSessionId(slot.date, slot.classType), slot);
   for (const booking of allBookings) {
     const id = getSessionId(booking.class_date, booking.class_type);
-    if (!slotsById.has(id)) slotsById.set(id, slotFromBooking(booking));
+    if (!slotsById.has(id)) slotsById.set(id, {
+      date: booking.class_date,
+      time: booking.class_type === "beginner" ? "19:00" : "09:00",
+      classType: booking.class_type,
+    });
   }
 
   const sessionSummary = [...slotsById.entries()].map(([id, slot]) => {
@@ -176,21 +174,21 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
       return participants;
     }, new Map<string, { name: string; contact: string; attended: number; noShow: number }>())
     .values()]
-    .sort((left, right) => right.noShow - left.noShow || right.attended - left.attended || left.name.localeCompare(right.name, "ru"));
+    .sort((left, right) => right.noShow - left.noShow || right.attended - left.attended || left.name.localeCompare(right.name, locale));
   const failedDeliveries = Number(failedResult?.count ?? 0);
-  const notice = actionMessage(params.action);
+  const notice = actionMessage(locale, params.action);
 
   return (
     <main className="adminShell">
       <header className="adminHeader adminHeaderWithNavigation">
         <div>
-          <AdminBrand />
-          <h1>Расписание</h1>
-          <AdminNavigation active="schedule" failedDeliveries={failedDeliveries} />
+          <AdminBrand copy={copy} />
+          <h1>{copy.schedule}</h1>
+          <AdminNavigation copy={copy} active="schedule" failedDeliveries={failedDeliveries} />
         </div>
-        <div className="adminAccount">
+        <div className="adminAccount"><AdminLanguage locale={locale} label={copy.language} />
           <span>{user.email}</span>
-          <a href={chatGPTSignOutPath("/")}>Выйти</a>
+          <a href={chatGPTSignOutPath("/")}>{copy.signOut}</a>
         </div>
       </header>
 
@@ -199,36 +197,36 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
       <section className="adminClasses" id="classes">
         <div className="adminSectionHead">
           <div>
-            <p className="adminKicker">СЛЕДУЮЩИЕ 30 ДНЕЙ</p>
-            <h2>Ближайшие занятия</h2>
-            <p className="adminSectionNote">Окно расписания обновляется автоматически по времени Europe/Warsaw.</p>
+            <p className="adminKicker">{copy.next30Days}</p>
+            <h2>{copy.upcomingClasses}</h2>
+            <p className="adminSectionNote">{copy.scheduleWindow}</p>
           </div>
         </div>
 
         {[...monthGroups.entries()].map(([month, sessions]) => (
           <section className="adminMonthGroup" key={month} aria-labelledby={`month-${month}`}>
-            <h3 id={`month-${month}`}>{monthLabel(`${month}-01`)}</h3>
+            <h3 id={`month-${month}`}>{monthLabel(`${month}-01`, locale)}</h3>
             <div className="adminClassGrid">
               {sessions.map((session) => (
                 <Link className={`adminClassCard ${session.status}`} href={`/admin/classes/${session.id}`} key={session.id}>
                   <div>
-                    <span>{formatClassDate(session.slot.date)}</span>
-                    <strong>{getClassTitle(session.slot.classType)}</strong>
+                    <span>{formatClassDate(session.slot.date, dateLocale[locale])}</span>
+                    <strong>{messages[locale].schedule.names[session.slot.classType]}</strong>
                     <small>{session.slot.time} · Europe/Warsaw</small>
                     <small className={`calendarState ${session.calendarSyncStatus}`}>
                       Calendar: {session.calendarSyncStatus === "synced"
-                        ? "синхронизировано"
+                        ? copy.calendarSynced
                         : session.calendarSyncStatus === "error"
-                          ? "ошибка"
-                          : "ожидает"}
+                          ? copy.error
+                          : copy.calendarPending}
                     </small>
                   </div>
                   <div className="adminClassCounts">
-                    <span><b>{session.booked}</b> записано</span>
-                    <span><b>{session.cancelled}</b> отменено</span>
+                    <span><b>{session.booked}</b> {copy.bookedCount}</span>
+                    <span><b>{session.cancelled}</b> {copy.cancelledCount}</span>
                   </div>
                   <span className={`statusBadge ${session.status}`}>
-                    {session.status === "cancelled" ? "Занятие отменено" : "Открыть →"}
+                    {session.status === "cancelled" ? copy.classCancelled : copy.openClass}
                   </span>
                 </Link>
               ))}
@@ -241,24 +239,24 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
         <section className="adminClasses pastClasses">
           <div className="adminSectionHead">
             <div>
-              <p className="adminKicker">ПОСЕЩАЕМОСТЬ</p>
-              <h2>Недавние занятия</h2>
+              <p className="adminKicker">{copy.attendanceKicker}</p>
+              <h2>{copy.recentClasses}</h2>
             </div>
           </div>
           <div className="adminClassGrid">
             {recentPastSessions.map((session) => (
               <Link className="adminClassCard" href={`/admin/classes/${session.id}`} key={session.id}>
                 <div>
-                  <span>{formatClassDate(session.slot.date)}</span>
-                  <strong>{getClassTitle(session.slot.classType)}</strong>
-                  <small>{session.slot.time}</small>
+                  <span>{formatClassDate(session.slot.date, dateLocale[locale])}</span>
+                  <strong>{messages[locale].schedule.names[session.slot.classType]}</strong>
+                  <small>{session.slot.time} · Europe/Warsaw</small>
                 </div>
                 <div className="adminClassCounts">
-                  <span><b>{session.attended}</b> пришло</span>
-                  <span><b>{session.noShow}</b> не пришло</span>
-                  <span><b>{session.unmarked}</b> не отмечено</span>
+                  <span><b>{session.attended}</b> {copy.attendedCount}</span>
+                  <span><b>{session.noShow}</b> {copy.noShowCount}</span>
+                  <span><b>{session.unmarked}</b> {copy.unmarkedCount}</span>
                 </div>
-                <span className="statusBadge past">Посещаемость →</span>
+                <span className="statusBadge past">{copy.openAttendance}</span>
               </Link>
             ))}
           </div>
@@ -268,15 +266,15 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
       <section className="adminBookings participantAttendance">
         <div className="adminSectionHead">
           <div>
-            <p className="adminKicker">ИСТОРИЯ ПОСЕЩАЕМОСТИ</p>
-            <h2>Посещаемость участников</h2>
-            <p className="adminSectionNote">Учитываются только вручную отмеченные записи прошедших занятий.</p>
+            <p className="adminKicker">{copy.historyKicker}</p>
+            <h2>{copy.participantAttendance}</h2>
+            <p className="adminSectionNote">{copy.historyNote}</p>
           </div>
         </div>
         {participantAttendance.length ? (
           <div className="adminTableWrap">
             <table className="adminTable participantAttendanceTable">
-              <thead><tr><th>Участник</th><th>Контакт / ID</th><th>Пришёл</th><th>Не пришёл</th></tr></thead>
+              <thead><tr><th>{copy.participant}</th><th>{copy.contact}</th><th>{copy.attended}</th><th>{copy.noShow}</th></tr></thead>
               <tbody>
                 {participantAttendance.map((participant) => (
                   <tr key={participant.contact}>
@@ -289,15 +287,15 @@ async function AdminContent({ params }: { params: AdminSearchParams }) {
               </tbody>
             </table>
           </div>
-        ) : <p className="adminMuted">Здесь появится история после первой вручную отмеченной посещаемости.</p>}
+        ) : <p className="adminMuted">{copy.noHistory}</p>}
       </section>
 
       <details className="adminSummary">
-        <summary>Опыт проекта</summary>
+        <summary>{copy.projectSummary}</summary>
         <div>
-          <span>Всего записей <b>{totalBookings}</b></span>
-          <span>Отменённые записи <b>{cancelledBookings}</b></span>
-          <span>Занятия с посещаемостью <b>{completedSessionIds.size}</b></span>
+          <span>{copy.totalBookings} <b>{totalBookings}</b></span>
+          <span>{copy.cancelledBookings} <b>{cancelledBookings}</b></span>
+          <span>{copy.classesWithAttendance} <b>{completedSessionIds.size}</b></span>
         </div>
       </details>
     </main>

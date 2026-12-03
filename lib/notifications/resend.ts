@@ -1,3 +1,4 @@
+import { AdminDiagnosticError, adminDiagnostic } from "@/lib/admin-diagnostic";
 import type { RuntimeEnv } from "@/lib/runtime-env";
 import { renderEmail } from "./templates";
 import type { BookingNotification, EmailMessage, NotificationProvider } from "./types";
@@ -6,9 +7,9 @@ export class ResendNotificationProvider implements NotificationProvider {
   constructor(private readonly env: RuntimeEnv) {}
 
   private async send(message: EmailMessage): Promise<void> {
-    if (!this.env.RESEND_API_KEY) throw new Error("Resend is not configured: missing RESEND_API_KEY");
+    if (!this.env.RESEND_API_KEY) throw new AdminDiagnosticError(adminDiagnostic("missingSetting", ["RESEND_API_KEY"]));
     if (!this.env.NOTIFICATION_FROM_EMAIL) {
-      throw new Error("Resend is not configured: missing NOTIFICATION_FROM_EMAIL");
+      throw new AdminDiagnosticError(adminDiagnostic("missingSetting", ["NOTIFICATION_FROM_EMAIL"]));
     }
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -25,7 +26,7 @@ export class ResendNotificationProvider implements NotificationProvider {
       }),
     });
     if (!response.ok) {
-      throw new Error(`Resend delivery failed (${response.status}): ${(await response.text()).slice(0, 300)}`);
+      throw new AdminDiagnosticError(adminDiagnostic("resendDeliveryFailed", [response.status], await response.text()));
     }
   }
 

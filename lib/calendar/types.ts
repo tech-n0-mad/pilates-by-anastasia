@@ -1,3 +1,4 @@
+import { AdminDiagnosticError } from "@/lib/admin-diagnostic";
 import type { ScheduleSlot } from "@/lib/schedule";
 
 export type CalendarEvent = {
@@ -15,7 +16,7 @@ export interface CalendarProvider {
   deleteEvent(eventId: string): Promise<void>;
 }
 
-export class CalendarProviderError extends Error {
+export class CalendarProviderError extends AdminDiagnosticError {
   constructor(
     message: string,
     readonly status?: number,

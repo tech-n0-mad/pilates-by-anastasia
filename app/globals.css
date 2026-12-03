@@ -79,8 +79,9 @@ summary:focus-visible {
 .navCta:hover { transform: translateY(-2px); background: #2b4035; }
 .navActions { display: flex; justify-self: end; align-items: center; gap: 14px; }
 .languageSwitch { display: flex; gap: 4px; }
-.languageSwitch a { display: grid; place-items: center; min-width: 34px; min-height: 44px; font-size: 13px; }
-.languageSwitch a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.languageSwitch :is(a, button) { display: grid; place-items: center; min-width: 34px; min-height: 44px; font-size: 13px; }
+.languageSwitch button { border: 0; padding: 0; background: transparent; color: inherit; font-family: inherit; cursor: pointer; }
+.languageSwitch :is(a[aria-current="page"], button[aria-pressed="true"]) { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 
 .hero {
   position: relative;

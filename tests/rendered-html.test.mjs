@@ -139,10 +139,10 @@ test("class sessions support cancellation and attendance", async () => {
   assert.match(sessions, /class_cancellation/);
   assert.match(sessions, /markAllAttended/);
   assert.match(detailPage, /AttendanceManager/);
-  assert.match(attendanceManager, /Отметить всех пришедшими/);
+  assert.match(attendanceManager, /copy.markAllAttended/);
   assert.match(attendanceManager, /fetch\("\/api\/admin\/classes\/attendance"/);
   assert.match(attendanceRoute, /application\/json/);
-  assert.match(detailPage, /Причина или пояснение/);
+  assert.match(detailPage, /copy.cancellationReason/);
   assert.match(booking, /schedule\.slot\.cancelled/);
   assert.match(scheduleApi, /getSessionOverrides/);
   for (const route of [cancelRoute, attendanceRoute]) {
@@ -195,20 +195,20 @@ test("admin workspace separates schedule, integrations, and delivery", async () 
     source("lib/telegram.ts"),
     source("app/BookingSection.tsx"),
   ]);
-  assert.match(page, /Расписание/);
+  assert.match(page, /copy.schedule/);
   assert.match(page, /adminMonthGroup/);
-  assert.match(page, /Опыт проекта/);
+  assert.match(page, /copy.projectSummary/);
   assert.match(page, /completedSessionIds/);
-  assert.match(settings, /еженедельной очистки устаревших данных/);
+  assert.match(settings, /copy.backgroundJobsNote/);
   assert.match(booking, /href="https:\/\/t\.me\/PilatesByAnastasiaBot\?start=booking"/);
-  assert.match(settings, /Google Calendar/);
-  assert.match(settings, /Telegram-бот/);
-  assert.match(settings, /Gmail и доставка/);
-  assert.match(delivery, /Журнал доставки/);
+  assert.match(settings, /copy.calendarMeet/);
+  assert.match(settings, /copy.telegramBot/);
+  assert.match(settings, /copy.gmailDelivery/);
+  assert.match(delivery, /copy.delivery/);
   assert.match(delivery, /booking_reminder/);
   assert.match(delivery, /class_cancellation/);
   assert.match(delivery, /params\.view === "all"/);
-  assert.match(delivery, /Все уведомления/);
+  assert.match(delivery, /copy.allNotifications/);
   assert.match(delivery, /last_error/);
   assert.match(delivery, /retry-one/);
   assert.match(toast, /history\.replaceState/);
@@ -238,7 +238,7 @@ test("reminders have protected automatic and manual triggers", async () => {
   assert.match(workflow, /cron: "0 9 \* \* 5"/);
   assert.match(workflow, /timezone: "Europe\/Warsaw"/);
   assert.match(workflow, /REMINDER_CRON_SECRET/);
-  assert.match(attendanceManager, /Отправить напоминание/);
+  assert.match(attendanceManager, /copy.sendReminder/);
 });
 
 test("Google Calendar uses an adapter, unique Meet events, and one-way sync", async () => {
@@ -314,7 +314,7 @@ test("launch safeguards protect the form and expose automation health", async ()
   assert.match(protection, /turnstile\/v0\/siteverify/);
   assert.match(bookingRoute, /allowBookingAttempt/);
   assert.match(bookingRoute, /verifyTurnstile/);
-  assert.match(settings, /Фоновые задачи/);
+  assert.match(settings, /copy.backgroundJobs/);
   assert.match(reminders, /recordSystemJob/);
   assert.match(calendar, /recordSystemJob/);
   assert.match(retention, /365 \* 24/);

@@ -41,6 +41,7 @@ export type TelegramWebhookStatus = {
   pendingUpdates: number;
   lastErrorMessage?: string;
   checkError?: string;
+  checkErrorCode?: "telegramWebhookUnavailable" | "telegramUnreachable";
 };
 
 function settings(env: RuntimeEnv) {
@@ -80,7 +81,9 @@ export async function getTelegramWebhookStatus(
     if (!response.ok || !payload.ok || !payload.result) {
       return {
         ...fallback,
-        checkError: payload.description ?? "Telegram не вернул состояние webhook",
+        ...(payload.description
+          ? { checkError: payload.description }
+          : { checkErrorCode: "telegramWebhookUnavailable" }),
       };
     }
     return {
@@ -93,7 +96,7 @@ export async function getTelegramWebhookStatus(
   } catch {
     return {
       ...fallback,
-      checkError: "Не удалось связаться с Telegram",
+      checkErrorCode: "telegramUnreachable",
     };
   }
 }

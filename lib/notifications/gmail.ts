@@ -1,10 +1,11 @@
+import { AdminDiagnosticError, adminDiagnostic } from "@/lib/admin-diagnostic";
 import type { RuntimeEnv } from "@/lib/runtime-env";
 import { getGoogleAccessToken } from "@/lib/google-oauth";
 import { renderEmail } from "./templates";
 import type { BookingNotification, EmailMessage, NotificationProvider } from "./types";
 
 function requireValue(value: string | undefined, name: string): string {
-  if (!value) throw new Error(`Gmail is not configured: missing ${name}`);
+  if (!value) throw new AdminDiagnosticError(adminDiagnostic("missingSetting", [name]));
   return value;
 }
 
@@ -73,7 +74,7 @@ export class GmailNotificationProvider implements NotificationProvider {
     );
     if (!response.ok) {
       const error = await response.text();
-      throw new Error(`Gmail delivery failed (${response.status}): ${error.slice(0, 300)}`);
+      throw new AdminDiagnosticError(adminDiagnostic("gmailDeliveryFailed", [response.status], error));
     }
   }
 

@@ -1,3 +1,7 @@
+import { adminDiagnostic, formatAdminDiagnostic } from "@/lib/admin-diagnostic";
+import { formatAdminTimestamp, getAdminLocale } from "@/lib/admin-locale";
+import { adminMessages, type AdminMessages } from "@/messages/admin";
+import { AdminLanguage } from "@/app/admin/AdminLanguage";
 import { env } from "cloudflare:workers";
 import { chatGPTSignOutPath, requireChatGPTUser } from "@/app/chatgpt-auth";
 import { AdminNavigation } from "@/app/admin/AdminNavigation";
@@ -15,14 +19,10 @@ export const dynamic = "force-dynamic";
 type SearchParams = { action?: string };
 type SystemJobRow = { name: SystemJobName; status: SystemJobStatus; last_run_at: number; duration_ms: number; summary: string | null; last_error: string | null };
 
-function jobLabel(name: SystemJobName): string {
-  if (name === "calendar_sync") return "Синхронизация Calendar";
-  if (name === "data_retention") return "Очистка устаревших данных";
-  return "Напоминания";
-}
-
-function jobTime(value: number): string {
-  return new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Warsaw" }).format(new Date(value));
+function jobLabel(name: SystemJobName, copy: AdminMessages): string {
+  if (name === "calendar_sync") return copy.calendarJob;
+  if (name === "data_retention") return copy.retentionJob;
+  return copy.remindersJob;
 }
 
 export default async function SettingsPage({
@@ -31,12 +31,14 @@ export default async function SettingsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const params = await searchParams;
+  const locale = await getAdminLocale();
+  const copy = adminMessages[locale];
   const user = await requireChatGPTUser("/admin/settings");
   const runtimeEnv = env as RuntimeEnv;
   const configuredAdmin = runtimeEnv.ADMIN_EMAIL?.trim().toLocaleLowerCase("en-US");
   if (!configuredAdmin || user.email.toLocaleLowerCase("en-US") !== configuredAdmin) {
     return (
-      <main className="adminShell"><section className="adminEmpty"><p className="eyebrow">ЗАЩИЩЁННЫЙ РАЗДЕЛ</p><h1>Нет доступа</h1><p>Этот аккаунт не имеет доступа к настройкам.</p><a href={chatGPTSignOutPath("/admin")}>Выйти из аккаунта</a></section></main>
+      <main className="adminShell"><section className="adminEmpty"><p className="eyebrow">{copy.protectedArea}</p><h1>{copy.accessDenied}</h1><p>{copy.settingsDenied}</p><a href={chatGPTSignOutPath("/admin")}>{copy.signOutAccount}</a></section></main>
     );
   }
 
@@ -65,37 +67,37 @@ export default async function SettingsPage({
   return (
     <main className="adminShell">
       <header className="adminHeader adminHeaderWithNavigation">
-        <div><AdminBrand /><h1>Настройки</h1><AdminNavigation active="settings" failedDeliveries={failedDeliveries} /></div>
-        <div className="adminAccount"><span>{user.email}</span><a href={chatGPTSignOutPath("/")}>Выйти</a></div>
+        <div><AdminBrand copy={copy} /><h1>{copy.settings}</h1><AdminNavigation copy={copy} active="settings" failedDeliveries={failedDeliveries} /></div>
+        <div className="adminAccount"><AdminLanguage locale={locale} label={copy.language} /><span>{user.email}</span><a href={chatGPTSignOutPath("/")}>{copy.signOut}</a></div>
       </header>
-      <AdminToast message={actionMessage(params.action)} tone={actionTone(params.action)} />
+      <AdminToast message={actionMessage(locale, params.action)} tone={actionTone(params.action)} />
 
       <section className={`adminIntegration ${calendarCounts.error > 0 ? "attention" : "connected"}`} id="calendar">
-        <div className="adminIntegrationHead"><div><p className="adminKicker">GOOGLE CALENDAR</p><h2>Google Calendar и Meet</h2></div><span className={`integrationBadge ${calendarConfigured ? "connected" : "attention"}`}>{calendarConfigured ? (isCalendarEnabled(runtimeEnv) ? "Активен" : "Тестовый режим") : "Не настроен"}</span></div>
-        {calendarConfigured ? <><p>Синхронизировано: {calendarCounts.synced} · ожидает: {calendarCounts.pending} · ошибок: {calendarCounts.error}.</p><p>Сайт остаётся источником истины. Calendar хранит отдельные события и Meet-ссылки для занятий.</p><form action="/api/admin/calendar/sync" method="post"><button className="button secondary" type="submit">Синхронизировать 35 дней</button></form>{calendarCounts.error > 0 && <p className="integrationError">Есть ошибки синхронизации. Откройте нужное занятие в расписании, чтобы увидеть причину и повторить попытку.</p>}</> : <p>Добавьте OAuth-данные и ID календаря в переменные Sites, затем выполните синхронизацию.</p>}
+        <div className="adminIntegrationHead"><div><p className="adminKicker">GOOGLE CALENDAR</p><h2>{copy.calendarMeet}</h2></div><span className={`integrationBadge ${calendarConfigured ? "connected" : "attention"}`}>{calendarConfigured ? (isCalendarEnabled(runtimeEnv) ? copy.active : copy.testMode) : copy.calendarNotConfigured}</span></div>
+        {calendarConfigured ? <><p>{copy.calendarSynced}: {calendarCounts.synced} · {copy.calendarPending}: {calendarCounts.pending} · {copy.error}: {calendarCounts.error}</p><p>{copy.calendarDescription}</p><form action="/api/admin/calendar/sync" method="post"><button className="button secondary" type="submit">{copy.syncHorizon}</button></form>{calendarCounts.error > 0 && <p className="integrationError">{copy.syncErrors}</p>}</> : <p>{copy.calendarSetup}</p>}
       </section>
 
       <section className={`adminIntegration ${telegram.configured && telegram.connected ? "connected" : "attention"}`} id="telegram">
-        <div className="adminIntegrationHead"><div><p className="adminKicker">TELEGRAM</p><h2>Telegram-бот</h2></div><span className={`integrationBadge ${telegram.configured && telegram.connected ? "connected" : "attention"}`}>{telegram.configured && telegram.connected ? "Подключён" : "Требует проверки"}</span></div>
-        {telegram.configured ? <><p>{telegram.connected ? "Webhook подключён и принимает команды бота." : "Настройки бота сохранены. Подключите или обновите webhook после изменения токена, адреса сайта или служебного секрета."}</p>{telegram.lastErrorMessage && <p className="integrationError">{telegram.lastErrorMessage}</p>}{telegram.checkError && <p className="integrationError">{telegram.checkError}</p>}<form action="/api/admin/telegram/webhook" method="post"><button className="button secondary" type="submit">{telegram.connected ? "Переподключить Telegram" : "Подключить Telegram"}</button></form></> : <p>Добавьте токен бота и служебный секрет webhook в переменные Sites.</p>}
+        <div className="adminIntegrationHead"><div><p className="adminKicker">TELEGRAM</p><h2>{copy.telegramBot}</h2></div><span className={`integrationBadge ${telegram.configured && telegram.connected ? "connected" : "attention"}`}>{telegram.configured && telegram.connected ? copy.connected : copy.needsCheck}</span></div>
+        {telegram.configured ? <><p>{telegram.connected ? copy.webhookConnected : copy.webhookSetup}</p>{telegram.lastErrorMessage && <p className="integrationError">{telegram.lastErrorMessage}</p>}{telegram.checkError && <p className="integrationError">{telegram.checkError}</p>}{telegram.checkErrorCode && <p className="integrationError">{formatAdminDiagnostic(adminDiagnostic(telegram.checkErrorCode), locale)}</p>}<form action="/api/admin/telegram/webhook" method="post"><button className="button secondary" type="submit">{telegram.connected ? copy.telegramReconnect : copy.telegramConnect}</button></form></> : <p>{copy.telegramSetup}</p>}
       </section>
 
       <section className={`adminIntegration ${gmailReady ? "connected" : "attention"}`}>
-        <div className="adminIntegrationHead"><div><p className="adminKicker">УВЕДОМЛЕНИЯ</p><h2>Gmail и доставка</h2></div><span className={`integrationBadge ${gmailReady ? "connected" : "attention"}`}>{gmailReady ? "Готово" : "Не настроено"}</span></div>
-        <p>{gmailReady ? "Подтверждения, отмены и напоминания отправляются от проектного Gmail. Секреты не отображаются в админке." : "Для email-уведомлений нужны OAuth-данные Gmail и адрес отправителя."}</p>
-        <a className="button secondary" href="/admin/delivery">{failedDeliveries > 0 ? `Открыть журнал: ошибок ${failedDeliveries}` : "Открыть журнал доставки"}</a>
+        <div className="adminIntegrationHead"><div><p className="adminKicker">{copy.notificationsKicker}</p><h2>{copy.gmailDelivery}</h2></div><span className={`integrationBadge ${gmailReady ? "connected" : "attention"}`}>{gmailReady ? copy.ready : copy.gmailNotConfigured}</span></div>
+        <p>{gmailReady ? copy.gmailConfiguredNote : copy.gmailSetup}</p>
+        <a className="button secondary" href="/admin/delivery">{copy.openDeliveryLog}{failedDeliveries > 0 && ` (${failedDeliveries})`}</a>
       </section>
 
       <section className="adminIntegration" id="automation">
-        <div className="adminIntegrationHead"><div><p className="adminKicker">АВТОМАТИЗАЦИЯ</p><h2>Фоновые задачи</h2></div></div>
-        <p>Здесь отображаются последние результаты синхронизации Calendar, отправки напоминаний и еженедельной очистки устаревших данных.</p>
+        <div className="adminIntegrationHead"><div><p className="adminKicker">{copy.automationKicker}</p><h2>{copy.backgroundJobs}</h2></div></div>
+        <p>{copy.backgroundJobsNote}</p>
         <div className="jobStatusList">
           {jobsResult.results.length ? jobsResult.results.map((job) => (
             <div className={`jobStatus ${job.status}`} key={job.name}>
-              <div><strong>{jobLabel(job.name)}</strong><small>{jobTime(job.last_run_at)} · {job.duration_ms} мс</small></div>
-              <div><span className="integrationBadge">{job.status === "ok" ? "Успешно" : job.status === "skipped" ? "Пропущено" : "Ошибка"}</span>{job.last_error ? <small className="integrationError">{job.last_error}</small> : job.summary ? <small>{job.summary}</small> : null}</div>
+              <div><strong>{jobLabel(job.name, copy)}</strong><small>{formatAdminTimestamp(job.last_run_at, locale)} · Europe/Warsaw · {job.duration_ms} {copy.milliseconds}</small></div>
+              <div><span className="integrationBadge">{job.status === "ok" ? copy.jobSucceeded : job.status === "skipped" ? copy.jobSkipped : copy.error}</span>{job.last_error ? <small className="integrationError">{formatAdminDiagnostic(job.last_error, locale)}</small> : job.summary ? <small>{formatAdminDiagnostic(job.summary, locale)}</small> : null}</div>
             </div>
-          )) : <p className="adminMuted">Автоматические задачи ещё не запускались после обновления.</p>}
+          )) : <p className="adminMuted">{copy.noJobs}</p>}
         </div>
       </section>
     </main>
