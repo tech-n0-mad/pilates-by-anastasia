@@ -1,7 +1,8 @@
 import { adminDiagnostic } from "@/lib/admin-diagnostic";
 import { getGoogleAccessToken } from "@/lib/google-oauth";
 import type { RuntimeEnv } from "@/lib/runtime-env";
-import { getClassTitle, type ScheduleSlot } from "@/lib/schedule";
+import type { ScheduleSlot } from "@/lib/schedule";
+import { messages } from "@/messages";
 import {
   CalendarProviderError,
   type CalendarEvent,
@@ -70,9 +71,8 @@ function parseGoogleEvent(event: GoogleEvent): CalendarEvent {
 
 function eventDetails(sessionId: string, slot: ScheduleSlot) {
   return {
-    summary: `${getClassTitle(slot.classType)} — Pilates by Anastasia`,
-    description:
-      "Онлайн-занятие Mat Pilates с Анастасией. Продолжительность: 60 минут. Оборудование: коврик.",
+    summary: `${messages.en.schedule.names[slot.classType]} — Pilates by Anastasia`,
+    description: "Online Mat Pilates class with Anastasia. Duration: 60 minutes. Equipment: a mat.",
     start: {
       dateTime: `${slot.date}T${slot.time}:00`,
       timeZone: "Europe/Warsaw",

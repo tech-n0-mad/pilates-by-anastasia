@@ -4,6 +4,7 @@
 
 ### Changed
 
+- US-011: Instructor Google Calendar events use English titles and descriptions for all classes.
 - US-010: The admin area defaults to English and remembers your English or Russian preference for class management, delivery logs, and integration status.
 - US-009: Personal Google Calendar entries and downloadable calendar invitations use the participant’s language, with English as the default.
 

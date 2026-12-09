@@ -48,6 +48,73 @@ function loadBookingModules(env, fetch = () => { throw new Error("External deliv
   return load;
 }
 
+test("Instructor Calendar creates and updates events in English for both classes", async () => {
+  const env = {
+    GOOGLE_CALENDAR_ID: "instructor@example.test",
+    GOOGLE_CLIENT_ID: "test-client",
+    GOOGLE_CLIENT_SECRET: "test-secret",
+    GOOGLE_REFRESH_TOKEN: "test-refresh-token",
+  };
+  const eventsUrl = "https://www.googleapis.com/calendar/v3/calendars/instructor%40example.test/events";
+  const events = new Map();
+  const requests = [];
+  const load = loadBookingModules(env, async (url, options) => {
+    if (url === "https://oauth2.googleapis.com/token") {
+      return Response.json({ access_token: "test-token" });
+    }
+
+    const body = JSON.parse(options.body);
+    const eventUrl = url.split("?")[0];
+    requests.push({ ...body, method: options.method });
+    if (options.method === "POST") {
+      assert.equal(eventUrl, eventsUrl);
+      assert.ok(body.conferenceData.createRequest);
+      assert.ok(!events.has(body.id));
+      const event = { ...body, hangoutLink: `https://meet.example.test/${body.id}` };
+      events.set(body.id, event);
+      return Response.json(event);
+    }
+
+    assert.equal(options.method, "PATCH");
+    const id = eventUrl.split("/").at(-1);
+    assert.equal(eventUrl, `${eventsUrl}/${id}`);
+    const event = events.get(id);
+    assert.ok(event);
+    assert.ok(!Object.hasOwn(body, "id"));
+    assert.ok(!Object.hasOwn(body, "conferenceData"));
+    Object.assign(event, body);
+    return Response.json(event);
+  });
+  const { GoogleCalendarProvider } = load("@/lib/calendar/google");
+  const { buildUpcomingSlots, getSessionId } = load("@/lib/schedule");
+  const provider = new GoogleCalendarProvider(env);
+  const slots = buildUpcomingSlots(new Date("2026-12-07T12:00:00Z"), 5);
+  const cases = [
+    ["2026-12-08", "Healthy Back", "19:00", "20:00"],
+    ["2026-12-12", "Full Body", "09:00", "10:00"],
+  ];
+
+  for (const [date, title, start, end] of cases) {
+    const slot = slots.find((entry) => entry.date === date);
+    assert.ok(slot);
+    const sessionId = getSessionId(date, slot.classType);
+    const created = await provider.createEvent(sessionId, slot);
+    assert.ok(created.meetUrl);
+    Object.assign(events.get(created.id), { summary: "Old title", description: "Old description" });
+    const updated = await provider.updateEvent(created.id, sessionId, slot);
+    assert.equal(updated.id, created.id);
+    assert.equal(updated.meetUrl, created.meetUrl);
+
+    for (const request of requests.splice(0)) {
+      assert.equal(request.summary, `${title} — Pilates by Anastasia`);
+      assert.equal(request.description, "Online Mat Pilates class with Anastasia. Duration: 60 minutes. Equipment: a mat.");
+      assert.deepEqual(request.start, { dateTime: `${date}T${start}:00`, timeZone: "Europe/Warsaw" });
+      assert.deepEqual(request.end, { dateTime: `${date}T${end}:00`, timeZone: "Europe/Warsaw" });
+    }
+  }
+  assert.equal(events.size, cases.length);
+});
+
 function concurrentDb(db) {
   // Both requests must reach the write before either batch is submitted to D1.
   const barrier = Promise.withResolvers();
@@ -176,40 +243,49 @@ async function localDb(t, beforeLocaleMigration) {
 test("New email calendar links and ICS localize the same Warsaw bookings in winter and summer", { timeout: 30_000 }, async (t) => {
   const db = await localDb(t);
   const secret = "local-test-secret-not-for-production";
-  const meetUrl = "https://meet.example.test/tuesday";
-  const load = loadBookingModules({ DB: db, CANCEL_TOKEN_SECRET: secret, MEET_TUESDAY_URL: meetUrl });
+  const meetUrl = "https://meet.example.test/class";
+  const load = loadBookingModules({
+    DB: db, CANCEL_TOKEN_SECRET: secret, MEET_TUESDAY_URL: meetUrl, MEET_SATURDAY_URL: meetUrl,
+  });
   const { GET } = load("@/app/api/bookings/calendar/route");
   const { renderEmail } = load("@/lib/notifications/templates");
   const { createCancellationToken, sha256 } = load("@/lib/security");
   const nonce = "test-nonce";
   const nonceHash = await sha256(nonce);
 
-  for (const classDate of ["2026-01-13", "2026-07-14"]) {
+  const cases = [
+    ["2026-01-13", "beginner", "19:00", "20:00", "Healthy Back", "Здоровая спина"],
+    ["2026-07-18", "experienced", "09:00", "10:00", "Full Body", "Все тело"],
+  ];
+  for (const [classDate, classType, classTime, endTime, englishTitle, russianTitle] of cases) {
     const id = "booking-" + classDate;
     await db.prepare(`INSERT INTO bookings
       (id, identity_key, source, attendee_name, class_date, class_type, class_time, cancellation_nonce_hash, created_at, updated_at)
-      VALUES (?, ?, 'email', 'Test Participant', ?, 'beginner', '19:00', ?, 0, 0)`)
-      .bind(id, id, classDate, nonceHash).run();
+      VALUES (?, ?, 'email', 'Test Participant', ?, ?, ?, ?, 0, 0)`)
+      .bind(id, id, classDate, classType, classTime, nonceHash).run();
     const token = await createCancellationToken(id, nonce, secret);
     const calendarUrl = "https://example.test/api/bookings/calendar?token=" + encodeURIComponent(token);
     const day = classDate.replaceAll("-", "");
+    const start = classTime.replace(":", "") + "00";
+    const end = endTime.replace(":", "") + "00";
 
     for (const [locale, classTitle, instructions] of [
-      [undefined, "Healthy Back", "Join 5 minutes before class."],
-      ["en", "Healthy Back", "Join 5 minutes before class."],
-      ["ru", "Здоровая спина", "Подключитесь за 5 минут до начала."],
+      [undefined, englishTitle, "Join 5 minutes before class."],
+      ["en", englishTitle, "Join 5 minutes before class."],
+      ["ru", russianTitle, "Подключитесь за 5 минут до начала."],
     ]) {
       await db.prepare("UPDATE bookings SET notification_locale = ? WHERE id = ?").bind(locale ?? "en", id).run();
       const email = renderEmail("booking_confirmation", {
-        bookingId: id, email: "participant@example.test", name: "Test Participant", source: "email", classType: "beginner",
-        classDate, classTime: "19:00", timezone: "Europe/Warsaw", meetUrl, calendarUrl, locale,
+        bookingId: id, email: "participant@example.test", name: "Test Participant", source: "email", classType,
+        classDate, classTime, timezone: "Europe/Warsaw", meetUrl, calendarUrl, locale,
       });
+      assert.equal(email.subject, `${locale === "ru" ? "Запись подтверждена" : "Booking confirmed"} — ${classTitle}`);
       const google = new URL(email.text.match(/https:\/\/calendar\.google\.com\/\S+/u)[0]).searchParams;
       const title = "Pilates by Anastasia — " + classTitle;
       const description = "Google Meet: " + meetUrl + "\n\n" + instructions;
       assert.equal(google.get("text"), title);
       assert.equal(google.get("details"), description);
-      assert.equal(google.get("dates"), `${day}T190000/${day}T200000`);
+      assert.equal(google.get("dates"), `${day}T${start}/${day}T${end}`);
       assert.equal(google.get("ctz"), "Europe/Warsaw");
 
       const download = await GET(new Request(email.text.match(/https:\/\/example\.test\/api\/bookings\/calendar\?token=\S+/u)[0]));
@@ -217,7 +293,7 @@ test("New email calendar links and ICS localize the same Warsaw bookings in wint
       const lines = (await download.text()).split("\r\n");
       for (const line of [
         "SUMMARY:" + title, "DESCRIPTION:" + description.replaceAll("\n", "\\n"),
-        `DTSTART;TZID=Europe/Warsaw:${day}T190000`, `DTEND;TZID=Europe/Warsaw:${day}T200000`,
+        `DTSTART;TZID=Europe/Warsaw:${day}T${start}`, `DTEND;TZID=Europe/Warsaw:${day}T${end}`,
       ]) assert.ok(lines.includes(line), line);
     }
 
