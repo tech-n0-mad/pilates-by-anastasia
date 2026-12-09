@@ -4,7 +4,7 @@ const baseUrl = process.env.APP_BASE_URL?.replace(/\/$/u, "");
 
 if (!token || !secret || !baseUrl) {
   console.error(
-    "Добавьте TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET и APP_BASE_URL в .env.local.",
+    "Set TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET and APP_BASE_URL in .env.local.",
   );
   process.exit(1);
 }
@@ -24,4 +24,4 @@ if (!response.ok || !payload.ok) {
   console.error(payload);
   process.exit(1);
 }
-console.log("Telegram webhook зарегистрирован.");
+console.log("Telegram webhook registered.");

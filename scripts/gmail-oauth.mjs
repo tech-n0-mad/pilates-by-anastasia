@@ -8,7 +8,7 @@ if (credentialsPath) {
   try {
     downloadedCredentials = JSON.parse(await readFile(credentialsPath, "utf8")).installed;
   } catch {
-    console.error("Не удалось прочитать скачанный OAuth JSON.");
+    console.error("Could not read the downloaded OAuth JSON file.");
     process.exit(1);
   }
 }
@@ -21,7 +21,7 @@ const redirectUri = `http://127.0.0.1:${port}/oauth/callback`;
 
 if (!clientId || !clientSecret) {
   console.error(
-    "Передайте путь к скачанному OAuth JSON или добавьте GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET в .env.local.",
+    "Pass the path to the downloaded OAuth JSON file or set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env.local.",
   );
   process.exit(1);
 }
@@ -41,9 +41,9 @@ authorizationUrl.search = new URLSearchParams({
   state,
 }).toString();
 
-console.log("\nОткройте эту ссылку и разрешите отправку писем и управление событиями собственного календаря:\n");
+console.log("\nOpen this link to allow sending email and managing events on calendars you own.\n");
 console.log(authorizationUrl.toString());
-console.log(`\nRedirect URI для OAuth-клиента: ${redirectUri}\n`);
+console.log(`\nOAuth client redirect URI: ${redirectUri}\n`);
 
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", redirectUri);
@@ -53,7 +53,7 @@ const server = createServer(async (request, response) => {
   }
   if (url.searchParams.get("state") !== state || !url.searchParams.get("code")) {
     response.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
-    response.end("Авторизация не удалась: неверный state или отсутствует code.");
+    response.end("Authorization failed. Invalid state or missing authorization code.");
     server.close();
     process.exitCode = 1;
     return;
@@ -77,13 +77,13 @@ const server = createServer(async (request, response) => {
     }
 
     response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    response.end("<h1>Gmail и Google Calendar подключены</h1><p>Можно закрыть эту вкладку и вернуться в терминал.</p>");
-    console.log("\nСохраните это значение как секрет GOOGLE_REFRESH_TOKEN:\n");
+    response.end("<h1>Gmail and Google Calendar are connected</h1><p>You can close this tab and return to the terminal.</p>");
+    console.log("\nSave this value as the GOOGLE_REFRESH_TOKEN secret:\n");
     console.log(token.refresh_token);
-    console.log("\nНе добавляйте его в Git или переписку.\n");
+    console.log("\nKeep it out of Git and private messages.\n");
   } catch (error) {
     response.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
-    response.end("Не удалось получить refresh token.");
+    response.end("Could not obtain a refresh token.");
     console.error(error);
     process.exitCode = 1;
   } finally {

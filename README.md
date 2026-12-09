@@ -1,141 +1,54 @@
 # Pilates by Anastasia
 
-Русскоязычный сайт инструктора по Mat Pilates: расписание, запись через Telegram
-или email, единая админка и надёжная очередь уведомлений. Приложение работает на
-[vinext](https://github.com/cloudflare/vinext), React/Next.js, Cloudflare D1 и Sites.
+A bilingual website for Anastasia's free online Mat Pilates classes on Google Meet. The English site is at `/` and the Russian site at `/ru`. The app uses vinext, React/Next.js, Cloudflare D1 and OpenAI Sites.
 
-Админка группирует записи по отдельным занятиям. Для каждого занятия можно
-увидеть участников, отправить напоминание, отменить всё занятие с пояснением и
-после его завершения отметить посещаемость без перезагрузки страницы.
+## Classes and bookings
 
-## Возможности
+Healthy Back runs on Tuesdays at 19:00 and Full Body on Saturdays at 09:00 (`Europe/Warsaw`). Both classes welcome all levels, last 60 minutes and require a mat. Class and slot cards show the teaching language from the schedule configuration.
 
-- Публичное расписание следующих 30 дней в часовом поясе `Europe/Warsaw`.
-- Запись через Telegram-бота или email-форму в общую D1-базу без дублей.
-- Подтверждения, отмены и напоминания через Gmail API и Telegram; сбои остаются в
-  transactional outbox и повторяются автоматически.
-- Личный Google Calendar клиента: ссылка добавления события и защищённый `.ics`.
-- Односторонняя синхронизация сайт → Google Calendar с уникальной Meet-ссылкой для
-  каждого занятия.
-- Админка с расписанием, статусами интеграций, журналом доставки, посещаемостью и
-  накопительной статистикой участников.
-- Telegram-бот с расписанием, «Моими записями», добавлением в личный календарь и
-  двухшаговой отменой. Бот управляется кнопками и командами Menu.
+The public schedule covers the next 30 days. Booking closes one hour before class. Participants book through Telegram or an email form. Both write to D1. A repeated booking for the same active session and profile returns the existing booking without sending a second admin notification. Cancelled sessions remain visible with booking disabled.
 
-## Prerequisites
+## Local development
 
-- Node.js `>=22.13.0`
+Use Node.js 22.13.0 or later. Install dependencies with `npm ci`, copy [the environment example](.env.example) to `.env.local`, configure the integrations you need and run `npm run dev`. Keep local credentials out of Git.
 
-## Quick Start
+| Command | Purpose |
+| --- | --- |
+| `npm test` | Build and run the test suite |
+| `npm run lint` | Run ESLint |
+| `npm run build` | Build with vinext |
+| `npm run db:generate` | Generate D1 migration files |
+| `npm run google:connect` | Obtain a refresh token for Gmail and Calendar |
+| `npm run telegram:webhook` | Register the Telegram webhook URL and secret |
 
-```bash
-npm install
-npm run dev
-npm test
-```
+## Notifications and Telegram
 
-Скопируйте `.env.example` в `.env.local` для локальной настройки. Секреты не
-должны попадать в Git.
+Set `NOTIFICATION_PROVIDER` to `gmail` for Gmail API delivery or `resend` for Resend. Configure credentials for the selected provider. The app saves the booking before delivery. The outbox retries temporary failures, and admins can retry from the delivery log. When an admin cancels a class, each participant receives a notification through their booking channel.
 
-## Основные команды
+The bot uses inline buttons and menu commands. Starting the bot or opening the booking link shows upcoming sessions for the current month. The menu supports `/schedule`, `/bookings`, `/about`, `/help` and `/language`. The bot defaults to English and remembers the participant's language choice. Participants can open Meet, add a session to a personal calendar, view upcoming bookings and cancel in two steps. The bot gives guidance for unknown text and removes attachments from private chats.
 
-- `npm run dev` — локальный сайт
-- `npm test` — сборка и проверка ключевого пользовательского пути
-- `npm run lint` — статическая проверка TypeScript/React-кода
-- `npm run build` — только сборка vinext
-- `npm run db:generate` — миграции D1
-- `npm run google:connect` — получение общего Gmail/Calendar refresh token
-- `npm run telegram:webhook` — регистрация webhook Telegram-бота
+Before running `npm run telegram:webhook`, set `APP_BASE_URL` to the publicly reachable HTTPS address of the target environment and supply its `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`. The script registers `/api/telegram/webhook` at that address. The localhost value in the example is for local development. Set `TELEGRAM_CHANNEL_URL` for the public channel link. Register the webhook again after changing the bot token, site URL or webhook secret. Registration from admin settings also configures the bot's commands.
 
-## Уведомления
+## Google Calendar and Meet
 
-Приложение использует общий интерфейс уведомлений. Значение
-`NOTIFICATION_PROVIDER=gmail` включает Gmail API; `resend` переключает отправку
-на Resend без изменений в бронировании и шаблонах.
+D1 and the admin area are authoritative. The site creates a separate 60-minute instructor event and requests a unique Meet link for each class. Manual edits in Google Calendar do not flow back to the site. The app sends confirmations and reminders itself. The bot offers a personal Google Calendar link in the current bot language. Booking emails use the language saved with the booking and can also include a protected iCalendar download.
 
-Записи сохраняются до отправки письма. Неудачные сообщения остаются в
-transactional outbox и повторяются фоновым обработчиком или вручную из админки.
-При отмене всего занятия участники получают отдельное уведомление через тот же
-канал, которым они записывались.
+1. Enable the Google Calendar API in the OAuth client project. Enable the Gmail API there as well if Gmail will deliver notifications.
+2. Create a dedicated `Pilates by Anastasia` calendar owned by the project account and copy its Calendar ID.
+3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the local `.env.local` file. Run `npm run google:connect`, open the printed authorization URL and grant consent with the calendar owner account. Store the resulting `GOOGLE_REFRESH_TOKEN` and the matching client credentials in the target environment. The script requests the `gmail.send` and `calendar.events.owned` scopes.
+4. Configure `GOOGLE_CALENDAR_ID`, keep `CALENDAR_ENABLED=false` and run a manual sync from admin settings.
+5. Verify the events and their Meet links, then set `CALENDAR_ENABLED=true` to enable scheduled sync and use session-specific links.
 
-Повторная попытка записи с тем же email или Telegram-профилем на то же занятие
-возвращает существующую запись: новая запись и уведомление администратору не создаются.
+Daily sync covers the next 35 days. When Calendar is disabled or a session link is unavailable, the app uses the configured `MEET_TUESDAY_URL` or `MEET_SATURDAY_URL` fallback.
 
-## Telegram-бот
+## Administration
 
-Бот не является свободным чатом. Обычный `/start` и ссылка с сайта показывают
-ближайшие занятия; навигация по датам ограничена текущим месяцем. В системном Menu
-доступны `/schedule`, `/bookings` и `/about`; `/start` повторяет расписание.
+ChatGPT sign-in and the `ADMIN_EMAIL` check protect the admin area. Admins can review a class's participants, send reminders and cancel a whole session with an optional explanation. After a class ends, its page focuses on participants and lets admins update attendance without reloading. Active bookings can be unmarked, attended or absent. Email and Telegram profiles have separate attendance histories. Cancelled bookings do not count as absences.
 
-Пользователь может открыть Meet, добавить занятие в личный календарь, отменить
-запись с подтверждением и посмотреть свои ближайшие записи. Текст получает
-подсказку о кнопках, а вложения в личном чате удаляются.
+GitHub Actions calls protected endpoints for daily Calendar sync, pre-class reminders and weekly retention cleanup. Calendar errors appear in settings and on the class page. The delivery log lists email and Telegram failures. See the [operations guide](docs/OPERATIONS.md) for troubleshooting, backups and the PR merge procedure.
 
-Публичная ссылка на канал задаётся переменной `TELEGRAM_CHANNEL_URL`. После смены
-токена, адреса сайта или webhook-secret повторно выполните `npm run telegram:webhook`.
+## Configuration and deployment
 
-## Google Calendar
+See [the environment example](.env.example) for settings. Configure production credentials in Sites. Keep OAuth client secrets, refresh tokens, bot tokens, `CRON_SECRET` and `CANCEL_TOKEN_SECRET` out of Git. Configure non-secret settings such as `TELEGRAM_CHANNEL_URL`, `CALENDAR_ENABLED` and `GOOGLE_CALENDAR_ID` in Sites as well.
 
-Календарная интеграция односторонняя: D1 и админка остаются источником истины,
-а Google Calendar получает отдельное 60-минутное событие и уникальную Meet-ссылку
-для каждого занятия. Участники не добавляются гостями Google; приглашения и
-напоминания по-прежнему отправляет приложение.
-
-Безопасный порядок первого запуска:
-
-1. Включить Google Calendar API в том же Google Cloud-проекте.
-2. Создать в проектном Gmail отдельный календарь `Pilates by Anastasia` и
-   скопировать его Calendar ID.
-3. Выполнить `npm run google:connect`. Скрипт запросит только `gmail.send` и
-   `calendar.events.owned`; новый refresh token заменяет прежний.
-4. Добавить `GOOGLE_CALENDAR_ID`, оставить `CALENDAR_ENABLED=false` и выполнить
-   ручную синхронизацию из админки.
-5. Проверить события и уникальные Meet-ссылки, затем установить
-   `CALENDAR_ENABLED=true`.
-
-При выключенном Calendar или отсутствии ссылки конкретного занятия приложение
-использует прежние `MEET_TUESDAY_URL` и `MEET_SATURDAY_URL`. Ежедневная
-синхронизация поддерживает горизонт 35 дней и не переносит ручные изменения из
-Google Calendar обратно на сайт.
-
-## Админка и фоновые задачи
-
-Админка защищена входом через ChatGPT и проверкой `ADMIN_EMAIL`. Она состоит из
-расписания, настроек интеграций и журнала доставки. У прошедших занятий Calendar
-и Meet не показываются: там доступны участники и отметки «пришёл» / «не пришёл».
-
-Главная админки показывает накопительную посещаемость участников. Email- и
-Telegram-профили намеренно не объединяются автоматически; отменённые записи не
-считаются пропуском.
-
-Три workflow GitHub Actions вызывают защищённые cron-маршруты:
-
-- ежедневная синхронизация Google Calendar на 35 дней вперёд;
-- обработка напоминаний перед ближайшими занятиями;
-- еженедельная очистка устаревших данных по политике хранения.
-
-Ошибки Calendar отображаются в настройках и на странице занятия, а ошибки
-email/Telegram — в журнале доставки.
-
-## Секреты и переменные окружения
-
-Полный перечень ключей находится в [`.env.example`](.env.example). Секреты
-сохраняются только в настройках окружения Sites; `.env.local`, OAuth client secret,
-refresh token, Telegram token, `CRON_SECRET` и `CANCEL_TOKEN_SECRET` никогда не
-попадают в Git. `TELEGRAM_CHANNEL_URL`, `CALENDAR_ENABLED` и `GOOGLE_CALENDAR_ID`
-не являются секретами, но также задаются в Sites для production.
-
-## Развёртывание
-
-Сайт размещается в OpenAI Sites. Для публикации используйте workflow Sites:
-сначала проверить изменения, затем создать Git-коммит, сохранить версию и только
-после явного согласования публиковать её. Не меняйте slug, публичный доступ,
-переменные окружения или пользовательские данные без отдельного решения.
-
-Исходный код хранится в приватном GitHub-репозитории. D1 и секреты Sites не
-попадают в Git и требуют собственных процедур резервного копирования.
-
-## Ссылки
-
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+Review changes, commit them and save a Sites version before publishing with explicit approval. Changes to the slug, access, environment settings and user data require separate agreement. The source repository, D1 data and Sites secrets have separate backup requirements.

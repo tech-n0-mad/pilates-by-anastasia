@@ -116,7 +116,7 @@ export async function createBooking(
     throw new BookingError("invalidEmail");
   }
   if (input.source === "telegram" && (!input.telegramUserId || !input.telegramChatId)) {
-    throw new Error("Не удалось определить пользователя Telegram");
+    throw new Error("Could not identify the Telegram user");
   }
 
   const identityKey =

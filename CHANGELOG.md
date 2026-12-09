@@ -4,6 +4,7 @@
 
 ### Changed
 
+- US-015: Updated the English project and operations guides and translated setup tools and internal diagnostics.
 - US-014: Replaced the homepage photo with a Pilates illustration, removed two personal photos, and localized the link preview covers.
 
 ## 2026-12-03

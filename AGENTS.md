@@ -1,125 +1,58 @@
-# Pilates by Anastasia — инструкции для AI-агентов
+# Pilates by Anastasia — instructions for AI agents
 
-## Назначение проекта
+## Project and content
 
-- Это двуязычный сайт онлайн-инструктора по Mat Pilates. Английский — язык по умолчанию, русская версия доступна по адресу `/ru`.
-- Название проекта: **Pilates by Anastasia**.
-- Инструктора зовут **Анастасия**; допустимое короткое имя — **Настя**.
-- География бренда — Краков, занятия проводятся онлайн через Google Meet.
-- Храните переводы публичного сайта в типизированных словарях с контекстными ключами.
+Pilates by Anastasia is a bilingual website for online Mat Pilates classes. English is the default language and Russian is available at `/ru`. Keep public translations in typed dictionaries with contextual keys.
 
-## Подтверждённые факты
+- The instructor is Anastasia (Nastya), based in Kraków. Classes take place online via Google Meet.
+- Anastasia completed Balanced Body training in Mat 1 (mat fundamentals), Mat 2 (advanced mat exercises), Mat 3 (ball, roller, resistance bands and ring), and Movement Principles (movement principles, preparation for exercise and adaptations).
+- She currently teaches free online classes for friends and acquaintances to gain practical experience.
+- Healthy Back runs on Tuesdays at 19:00 and Full Body on Saturdays at 09:00, Kraków time. Both welcome all levels, last 60 minutes and require a mat.
+- Read each class's teaching language from the schedule configuration and display it on class and slot cards. Keep general public copy and metadata inclusive of both languages and all levels.
+- Use only confirmed qualifications and biographical details. Do not invent medical claims, testimonials, partners, clients or outcomes. Clearly label temporary demonstration data.
 
-- Анастасия прошла обучение Balanced Body:
-  - Mat 1 — базовый пилатес на мате;
-  - Mat 2 — продвинутый пилатес на мате;
-  - Mat 3 — работа с мячом, роллом, резинками и кольцом;
-  - Movement Principles — принципы движения, подготовка к нагрузке и адаптация упражнений.
-- Сейчас Анастасия проводит бесплатные онлайн-занятия для друзей и знакомых, чтобы наработать практику.
-- Групповое расписание:
-  - вторник, 19:00 по Кракову — «Здоровая спина»;
-  - суббота, 09:00 по Кракову — «Все тело».
-- Оба занятия открыты для всех уровней. Язык конкретного занятия берите из конфигурации расписания и показывайте в карточках занятий и слотов. Общие публичные тексты и метаданные не должны делить занятия по языку или уровню.
-- Продолжительность занятия — 60 минут. Необходимое оборудование — коврик.
+## Visual style
 
-Не добавляйте неподтверждённые сертификаты, медицинские обещания, отзывы, партнёров, клиентов, результаты или биографические факты. Демонстрационные данные должны быть явно обозначены как временные.
+Use a calm, friendly, professional voice that beginners can understand. Preserve the minimalist editorial design, readable type, accessible contrast and cream, warm peach, muted sage and deep green palette.
 
-## Контент и визуальный стиль
+- Keep the header sticky. The text brand `Pilates / by Anastasia` links to the top of the page.
+- Show `public/hero-shoulder-bridge-2.png` in a tall arch and `public/about-mat1-manual.png` in a softly rounded rectangle. Preserve their frames and intentional cropping.
+- Use `public/shoulder-bridge-logo.png` for the logo, `public/favicon.svg` for the tab icon, `public/og-en.png` for the default English link preview and `public/og.png` for Russian. Replace or regenerate brand assets only on explicit request.
+- Give the primary action a dark green background, white text and softly rounded corners. Use a quieter text link with an arrow and a hover underline for secondary actions.
 
-- Тон сайта: спокойный, дружелюбный, профессиональный и понятный новичкам.
-- Основная палитра: кремовый, тёплый персиковый, приглушённый шалфейный и глубокий зелёный.
-- Сохраняйте минималистичный редакционный стиль, хорошую читаемость и доступный контраст.
-- Header остаётся липким; текстовый бренд `Pilates / by Anastasia` ведёт в начало страницы.
-- Для главного экрана используйте `public/hero-shoulder-bridge-2.png` в высокой арочной рамке.
-- Для блока «Обо мне» используйте `public/about-mat1-manual.png` в прямоугольной рамке
-  с мягкими скруглениями. Не подменяйте эти формы аркой или случайным кадрированием.
-- Используйте существующие брендовые изображения:
-  - `public/shoulder-bridge-logo.png` — логотип;
-  - `public/favicon.svg` — иконка вкладки;
-  - `public/og-en.png` — английское превью ссылки по умолчанию;
-  - `public/og.png` — русское превью ссылки.
-- Не заменяйте эти материалы и не генерируйте новые варианты без явного запроса пользователя.
+## Scheduling and bookings
 
-### Кнопки
+- Show available Tuesdays and Saturdays over the next 30 days. Keep navigation arrows functional and disable them at the range boundaries. Always display `Europe/Warsaw`. Booking closes one hour before class.
+- Telegram and the alternative email form share D1, the notification outbox and the protected admin area. Rebooking the same active slot through the same profile must not create another booking or admin notification.
+- Admins manage individual sessions and can cancel a whole class with an optional explanation. Keep cancelled sessions visible in the public schedule and disable booking through both channels.
+- After class, admins can mark an active booking as attended or absent, or leave it unmarked. Focus past session pages on participants and attendance. Hide Calendar and Meet there. Keep email and Telegram profiles separate in participant history.
 
-- **Primary** — главный призыв к действию: тёмно-зелёная заливка, белый текст,
-  мягкие скруглённые углы. Используйте для ключевого действия на экране.
-- **Secondary** — второстепенное действие: спокойная текстовая ссылка со
-  стрелкой и подчёркиванием при наведении. Не конкурирует с primary-кнопкой.
+## Integrations and automation
 
-## Расписание и запись
+- D1 and the admin area are authoritative. Changes flow from the site to Google Calendar. Manual Calendar edits do not update the site.
+- Calendar creates a separate 60-minute event with a unique Google Meet link for each session. Keep `MEET_TUESDAY_URL` and `MEET_SATURDAY_URL` as fallbacks. Verify Sites configuration before describing Gmail, Telegram or Meet as active.
+- The Telegram bot uses menu commands and inline buttons. Give guidance for unknown text and remove attachments from private chats. Preserve the schedule, My Bookings, class details, Meet, personal calendar and two-step cancellation flow unless a change is agreed.
+- GitHub Actions syncs the next 35 days of Calendar events daily, processes pre-class reminders and runs weekly retention cleanup. Delivery failures appear in the admin log. The transactional outbox retries temporary email and Telegram failures.
 
-- Показывайте доступные вторники и субботы на 30 дней от текущей даты.
-- Навигационные стрелки расписания должны работать и отключаться на границах диапазона.
-- Всегда показывайте часовой пояс `Europe/Warsaw`.
-- Запись доступна через Telegram-бота и альтернативную email-форму.
-- Оба канала используют общую D1-базу, outbox уведомлений и защищённую админку.
-- Администратор управляет отдельными занятиями, может отменить всё занятие с
-  необязательным пояснением и отметить посещаемость после его завершения.
-- Отменённое занятие остаётся видимым в публичном расписании, но запись на него
-  отключается и через сайт, и через Telegram.
-- Посещаемость активной записи имеет состояния: не отмечено, пришёл, не пришёл.
-- В прошедших занятиях Calendar/Meet не показывается; акцент страницы — участники и
-  их посещаемость. История участников в админке не объединяет email- и Telegram-профили.
-- Gmail, Telegram и Google Meet зависят от секретов Sites; не утверждайте, что
-  конкретный канал активен, пока его настройки не заполнены.
+## Publication
 
-## Интеграции и автоматизация
+- The preferred slug is `pilates-by-anastasia`. Agree any new slug with the user first.
+- Obtain explicit permission before deleting or archiving earlier sites, versions or publications.
+- Before changing access, state whether the site will be public or private. Public access includes anyone with the link and Open Graph crawlers.
+- Keep project identifiers, tokens, passwords and other secrets in their designated settings.
 
-- D1 и админка — единственный источник истины. Google Calendar получает изменения
-  только в направлении сайт → Calendar; ручные правки в Calendar не возвращаются на сайт.
-- Для каждого занятия Calendar создаёт отдельное 60-минутное событие и уникальную
-  Google Meet-ссылку. Постоянные ссылки `MEET_TUESDAY_URL` и `MEET_SATURDAY_URL`
-  остаются резервом.
-- Telegram-бот работает через команды Menu и inline-кнопки; это не свободный чат.
-  Неизвестный текст получает подсказку, вложения удаляются из личного чата.
-- Бот показывает расписание, «Мои записи», сведения о занятиях, Meet, личный
-  календарь и двухшаговую отмену. Не меняйте этот поток без согласования.
-- Email и Telegram используют общую базу бронирований. Повторная запись на то же
-  занятие не должна создавать дубль или повторное уведомление администратору.
-- Фоновые задачи GitHub Actions: ежедневная синхронизация Calendar на 35 дней,
-  напоминания перед занятиями и еженедельная очистка данных по политике хранения.
-- Ошибки доставки видны в журнале админки; transactional outbox повторяет временно
-  неудачные email/Telegram-уведомления.
+## Development and verification
 
-## Адреса и публикация
+- Preserve the React/Next.js architecture and Sites configuration. Retain the package manager, lockfile and directory structure unless a change is necessary.
+- Run `npm test` after changes. It builds the project and checks key user journeys. Run `npm run lint` as needed.
+- Check responsive layout, semantic markup, field labels, keyboard navigation and `prefers-reduced-motion`. Keep buttons, anchors and schedule controls functional.
+- Prefer existing project facilities over new dependencies. Inspect the implementation first and reuse its components and styles.
 
-- Предпочтительный slug: `pilates-by-anastasia`.
-- Не придумывайте и не закрепляйте новый slug без явного согласования с пользователем.
-- Не удаляйте и не архивируйте старые сайты, версии или публикации без прямого разрешения.
-- Перед изменением режима доступа явно сообщайте, будет ли сайт приватным или публичным.
-- Публичный режим означает доступ для любого человека по ссылке и для роботов, создающих Open Graph-превью.
-- Не сохраняйте идентификаторы проектов, токены, пароли и другие секреты вне предусмотренных служебных настроек.
+## User story workflow
 
-## Разработка и проверка
-
-- Сохраняйте текущую архитектуру React/Next.js и конфигурацию Sites.
-- Не заменяйте пакетный менеджер, lock-файл или структуру проекта без необходимости.
-- После изменений запускайте `npm test`: команда собирает проект и проверяет
-  ключевые пользовательские сценарии. При необходимости также запускайте `npm run lint`.
-- Проверяйте адаптивность, семантическую разметку, подписи полей, клавиатурное управление и `prefers-reduced-motion`.
-- Все кнопки, якорные ссылки и элементы расписания должны оставаться рабочими.
-- Избегайте сторонних зависимостей, если задача решается существующими средствами проекта.
-
-## Работа с изменениями
-
-- Для каждой пользовательской истории (`US-xxx`) начинайте работу в отдельной
-  ветке `codex/us-xxx-...` от актуальной `main`. Отдельный worktree можно
-  использовать для изоляции рабочей копии.
-- Новые пользовательские истории пишите на английском.
-- Для каждой `US-xxx` дождитесь успешного завершения `npm test` и проверьте
-  итоговый diff перед созданием коммита. Соберите изменения по истории в один
-  коммит, включая исправления, найденные до отправки ветки в `origin`.
-- Переписывайте историю уже опубликованной ветки только с явного согласия пользователя.
-- После локальной проверки отправляйте в `origin` ветку истории и открывайте
-  pull request в `main`. После проверки используйте workflow **FF Merge** с
-  точным SHA из PR, чтобы сохранить исходные SHA коммитов. Порядок запуска
-  описан в `docs/OPERATIONS.md`.
-  Прямой пуш в `main` допустим только по явному указанию пользователя.
-- При завершении пользовательской истории (`US-xxx`) добавляйте в `CHANGELOG.md`
-  одну строку с её идентификатором и кратким описанием результата для пользователя.
-  Включайте запись в тот же коммит или PR, что и изменения по истории.
-- Сначала изучайте существующую реализацию и переиспользуйте её компоненты и стили.
-- Сохраняйте пользовательские изменения, не относящиеся к текущей задаче.
-- Не выполняйте разрушительные Git-операции и не удаляйте материалы без прямого запроса.
-- В итоговом сообщении кратко указывайте, что изменено, как проверено и куда опубликовано.
+- Start each `US-xxx` in a separate `codex/us-xxx-...` branch from current `main`. A separate worktree can isolate the checkout. Write new stories in English.
+- Wait for a successful `npm test` and review the final diff before committing. Include one entry in `CHANGELOG.md` with the story ID and a short description of the outcome for the user.
+- Collect the story and any fixes found before pushing into one commit. Rewrite published branch history only with explicit permission.
+- After local verification, push the story branch to `origin` and open a PR against `main`. After review, use **FF Merge** with the exact reviewed PR SHA as described in [Operations](docs/OPERATIONS.md). Push directly to `main` only on explicit user instruction.
+- Preserve unrelated user changes. Destructive Git operations and removal of materials require an explicit request.
+- In the final report, briefly describe the changes, verification and publication destination.

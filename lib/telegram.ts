@@ -20,7 +20,7 @@ async function telegramRequest<T>(
   });
   const payload = (await response.json()) as TelegramApiResponse<T>;
   if (!response.ok || !payload.ok || payload.result === undefined) {
-    throw new Error(payload.description ?? `Telegram отклонил ${method}`);
+    throw new Error(payload.description ?? `Telegram rejected ${method}`);
   }
   return payload.result;
 }
@@ -104,7 +104,7 @@ export async function getTelegramWebhookStatus(
 export async function registerTelegramWebhook(env: RuntimeEnv): Promise<void> {
   const config = settings(env);
   if (!config.token || !config.secret || !config.expectedUrl) {
-    throw new Error("Telegram настроен не полностью");
+    throw new Error("Telegram configuration is incomplete");
   }
 
   await telegramRequest<true>(config.token, "setWebhook", {
