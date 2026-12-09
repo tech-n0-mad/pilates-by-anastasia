@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-09
+
+### Changed
+
+- US-014: Replaced the homepage photo with a Pilates illustration, removed two personal photos, and localized the link preview covers.
+
 ## 2026-12-03
 
 ### Changed

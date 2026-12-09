@@ -5,7 +5,7 @@ export const en = {
   },
   home: {
     nav: { home: "Pilates by Anastasia — home", main: "Main navigation", languages: "Site language", about: "About me", approach: "My approach", classes: "Schedule and pricing", book: "Book a class" },
-    hero: { eyebrow: "MAT PILATES · ONLINE", title: "Movement that helps you feel better", text: "Smooth, structured Pilates classes for people who spend a lot of time at a computer.", approach: "Explore my approach" },
+    hero: { eyebrow: "MAT PILATES · ONLINE", title: "Movement that helps you feel better", text: "Smooth, structured Pilates classes for people who spend a lot of time at a computer.", approach: "Explore my approach", imageAlt: "Illustration of a Pilates shoulder bridge with one leg raised" },
     about: {
       title: "About me", image: "Balanced Body Mat 1 training manual",
       story: ["Hi, I’m Anastasia. I work in IT and spend a lot of time at a computer, so I know how tired your neck and lower back can feel at the end of the day. Your body feels stiff and wants to move.", "I took up Pilates to feel better after those long days. I enjoyed it so much that I decided to become an instructor and share the method with others."],

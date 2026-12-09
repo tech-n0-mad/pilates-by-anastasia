@@ -66,9 +66,9 @@ test("landing header, hero, about copy, and favicon use the Pilates brand", asyn
   assert.match(css, /\.portraitShape img \{[^}]*position: absolute;[^}]*object-position: center center;/);
   assert.match(layout, /shoulder-bridge-logo\.png/);
   assert.doesNotMatch(layout, /favicon\.svg/);
-  assert.match(page, /hero-anastasia-cat\.png/);
+  assert.match(page, /hero-shoulder-bridge-2\.png/);
   assert.match(page, /about-mat1-manual\.png/);
-  assert.doesNotMatch(page, /hero-shoulder-bridge\.png/);
+  assert.match(page, /alt=\{home\.hero\.imageAlt\}/);
 });
 
 test("editorial header mark and updated approach copy are present", async () => {

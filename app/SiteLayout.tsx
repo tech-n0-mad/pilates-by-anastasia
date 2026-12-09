@@ -8,6 +8,11 @@ export const siteIcons = {
   shortcut: "/shoulder-bridge-logo.png",
 };
 
+const socialImages = {
+  en: { path: "/og-en.png", width: 1731, height: 909, alt: "Pilates by Anastasia — Online Pilates in Krakow" },
+  ru: { path: "/og.png", width: 1731, height: 909, alt: "Pilates by Anastasia — пилатес онлайн в Кракове" },
+} satisfies Record<Locale, { path: string; width: number; height: number; alt: string }>;
+
 export async function publicMetadata(locale: Locale, path: "/" | "/privacy"): Promise<Metadata> {
   const request = await headers();
   const host = request.get("x-forwarded-host") ?? request.get("host") ?? "localhost:3000";
@@ -21,7 +26,8 @@ export async function publicMetadata(locale: Locale, path: "/" | "/privacy"): Pr
   const canonical = `${origin}${sitePath(locale, path)}`;
   const english = `${origin}${sitePath("en", path)}`;
   const russian = `${origin}${sitePath("ru", path)}`;
-  const socialImage = `${origin}/og.png`;
+  const { path: imagePath, ...imageMetadata } = socialImages[locale];
+  const socialImage = `${origin}${imagePath}`;
 
   return {
     title,
@@ -30,7 +36,7 @@ export async function publicMetadata(locale: Locale, path: "/" | "/privacy"): Pr
     openGraph: {
       title, description, type: "website", url: canonical,
       locale: locale === "en" ? "en_GB" : "ru_RU",
-      images: [{ url: socialImage, width: 1732, height: 909, alt: "Pilates by Anastasia" }],
+      images: [{ url: socialImage, ...imageMetadata }],
     },
     twitter: { card: "summary_large_image", title, description, images: [socialImage] },
   };

@@ -53,11 +53,11 @@ export default function Home({ locale }: { locale: Locale }) {
             <a className="textLink" href="#method">{home.hero.approach} <span>↓</span></a>
           </div>
         </div>
-        <div className="heroVisual" aria-hidden="true">
+        <div className="heroVisual">
           <img
             className="heroIllustration"
-            src="/hero-anastasia-cat.png"
-            alt=""
+            src="/hero-shoulder-bridge-2.png"
+            alt={home.hero.imageAlt}
           />
         </div>
       </section>
