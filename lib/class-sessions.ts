@@ -144,6 +144,7 @@ export async function cancelClassSession(
   env: RuntimeEnv,
   sessionId: string,
   noteValue: string,
+  dispatch?: (ids: string[]) => Promise<unknown>,
 ): Promise<"cancelled" | "already_cancelled" | "invalid"> {
   const parsed = parseSessionId(sessionId);
   if (!parsed) return "invalid";
@@ -226,7 +227,7 @@ export async function cancelClassSession(
           `INSERT OR IGNORE INTO notification_outbox (
             id, booking_id, channel, recipient, template, payload,
             status, attempts, next_attempt_at, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, 'class_cancellation', ?, 'pending', 0, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, 'class_cancellation', ?, 'pending', 0, ?, ?, ?) RETURNING id`,
         )
         .bind(
           `class-cancel-${booking.id}`,
@@ -241,7 +242,8 @@ export async function cancelClassSession(
     );
   }
 
-  await db.batch(statements);
+  const results = await db.batch<{ id: string }>(statements);
+  await dispatch?.(results.slice(2).flatMap((result) => result.results.map((row) => row.id)));
   return "cancelled";
 }
 

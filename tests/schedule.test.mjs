@@ -31,6 +31,9 @@ function loadModules(now) {
       fetch() { throw new Error("Unexpected network access"); },
       require(id) {
         if (id === "cloudflare:workers") return { env: { DB: db } };
+        if (id === "@/lib/outbox") return {
+          attemptOutboxDelivery() { throw new Error("Unexpected notification delivery"); },
+        };
         if (id === "@/messages") return load("messages/index");
         if (id.startsWith("@/")) return load(id.slice(2));
         if (path.startsWith("messages/") && id.startsWith("./")) return load(`messages/${id.slice(2)}`);

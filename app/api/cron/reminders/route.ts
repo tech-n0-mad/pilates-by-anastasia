@@ -1,5 +1,5 @@
 import { adminDiagnostic } from "@/lib/admin-diagnostic";
-import { enqueueUpcomingReminders, processOutbox } from "@/lib/outbox";
+import { attemptOutboxDelivery, enqueueUpcomingReminders } from "@/lib/outbox";
 import { getRuntimeEnv } from "@/lib/runtime-env";
 import { recordSystemJob } from "@/lib/system-jobs";
 
@@ -13,8 +13,10 @@ export async function POST(request: Request): Promise<Response> {
   }
   const startedAt = Date.now();
   try {
-    const queued = await enqueueUpcomingReminders(env);
-    const sent = await processOutbox(env, 50);
+    let sent = 0;
+    const queued = await enqueueUpcomingReminders(env, new Date(), async (ids) => {
+      sent = await attemptOutboxDelivery(env, ids);
+    });
     await recordSystemJob(env, "reminders", "ok", startedAt, adminDiagnostic("remindersResult", [queued, sent]));
     return Response.json({ ok: true, queued, sent });
   } catch (error) {

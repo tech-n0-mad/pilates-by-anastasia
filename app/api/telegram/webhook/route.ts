@@ -6,7 +6,7 @@ import {
   type TelegramBooking,
 } from "@/lib/bookings";
 import { getSessionOverrides } from "@/lib/class-sessions";
-import { sendTelegramMessage } from "@/lib/outbox";
+import { attemptOutboxDelivery, sendTelegramMessage } from "@/lib/outbox";
 import { deleteTelegramMessage, editTelegramMessage, setTelegramChatCommands } from "@/lib/telegram";
 import { getRuntimeEnv } from "@/lib/runtime-env";
 import { buildUpcomingSlots, CLASS_SCHEDULE, WARSAW_TIMEZONE } from "@/lib/schedule";
@@ -299,7 +299,7 @@ export async function POST(request: Request): Promise<Response> {
         classType,
         locale,
         origin,
-      });
+      }, (ids) => attemptOutboxDelivery(env, ids));
       await answerCallback(env.TELEGRAM_BOT_TOKEN, callback.id, result.duplicate ? telegramText[locale].duplicate : telegramText[locale].confirmed);
     } catch (error) {
       await answerCallback(env.TELEGRAM_BOT_TOKEN, callback.id, error instanceof BookingError

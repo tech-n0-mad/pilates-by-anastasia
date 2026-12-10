@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-10
+
+### Changed
+
+- US-004: Public schedule reads leave notification delivery alone. New confirmations are attempted immediately, and queued notifications have an independent retry workflow.
+
 ## 2026-12-09
 
 ### Changed

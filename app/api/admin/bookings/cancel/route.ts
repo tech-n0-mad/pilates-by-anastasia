@@ -1,6 +1,6 @@
 import { getAuthorizedAdmin } from "@/lib/admin-auth";
 import { cancelBookingByAdmin } from "@/lib/bookings";
-import { processOutbox } from "@/lib/outbox";
+import { attemptOutboxDelivery } from "@/lib/outbox";
 import { getRuntimeEnv } from "@/lib/runtime-env";
 import { isBookingId } from "@/lib/security";
 import { parseSessionId } from "@/lib/class-sessions";
@@ -19,12 +19,9 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const env = getRuntimeEnv();
-  const result = await cancelBookingByAdmin(env, bookingId);
+  const result = await cancelBookingByAdmin(env, bookingId, (ids) => attemptOutboxDelivery(env, ids));
   if (result === "invalid") {
     return new Response("Booking not found", { status: 404 });
-  }
-  if (result === "cancelled") {
-    await processOutbox(env, 25);
   }
 
   const returnTo =

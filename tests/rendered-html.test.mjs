@@ -241,6 +241,15 @@ test("reminders have protected automatic and manual triggers", async () => {
   assert.match(attendanceManager, /copy.sendReminder/);
 });
 
+test("the outbox retry workflow uses a dedicated authenticated POST every five minutes", async () => {
+  const workflow = await source(".github/workflows/retry-outbox.yml");
+  assert.match(workflow, /cron: "\*\/5 \* \* \* \*"/);
+  assert.match(workflow, /\/api\/cron\/outbox/);
+  assert.match(workflow, /secrets\.REMINDER_CRON_SECRET/);
+  assert.match(workflow, /--request POST/);
+  assert.match(workflow, /Authorization: Bearer \$OUTBOX_CRON_SECRET/);
+});
+
 test("Google Calendar uses an adapter, unique Meet events, and one-way sync", async () => {
   const [
     schema,

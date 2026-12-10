@@ -1,3 +1,4 @@
+import { attemptOutboxDelivery } from "@/lib/outbox";
 import { createBooking } from "@/lib/bookings";
 import { getRuntimeEnv } from "@/lib/runtime-env";
 import { allowBookingAttempt, verifyTurnstile } from "@/lib/booking-protection";
@@ -66,7 +67,7 @@ export async function POST(request: Request): Promise<Response> {
       classDate: body.classDate,
       classType: body.classType,
       origin,
-    });
+    }, (ids) => attemptOutboxDelivery(env, ids));
 
     return Response.json(
       {

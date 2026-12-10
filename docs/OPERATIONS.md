@@ -10,7 +10,13 @@ To restore a backup, agree the access change, temporarily make the site private 
 
 ## Troubleshooting scheduled jobs
 
-Open `/admin/settings#automation` for the latest recorded Calendar sync, reminder and retention results. All three GitHub workflows use the repository secret `REMINDER_CRON_SECRET` to authenticate against `CRON_SECRET` in Sites. If a run fails before reaching the app, check its GitHub Actions log. For Calendar, inspect the response or admin status even after a successful workflow run. A disabled sync returns HTTP 200 with `skipped: true`, and per-session errors return HTTP 207. Retry Calendar sync from the class page or settings. Retry failed email or Telegram deliveries from the delivery log. To rerun retention cleanup, use the **Remove expired booking data** workflow.
+Open `/admin/settings#automation` for the latest recorded Calendar sync, reminder and retention results. The Calendar, reminder, retention and notification retry workflows use the repository secret `REMINDER_CRON_SECRET` to authenticate against `CRON_SECRET` in Sites. If a run fails before reaching the app, check its GitHub Actions log. For Calendar, inspect the response or admin status even after a successful workflow run. A disabled sync returns HTTP 200 with `skipped: true`, and per-session errors return HTTP 207. Retry Calendar sync from the class page or settings. Retry failed email or Telegram deliveries from the delivery log. To rerun retention cleanup, use the **Remove expired booking data** workflow.
+
+## Notification delivery
+
+Public schedule and configuration requests leave the outbox untouched. Booking through the site or Telegram, administrator cancellation of a booking or class, and manual reminders enqueue notifications in D1 and attempt delivery of the entries created by the action. Scheduled reminder runs also attempt only the reminders they just enqueued. A temporary provider failure leaves the booking or cancellation saved and the notification queued with its next eligible attempt time.
+
+**Retry queued notifications** is scheduled every five minutes. GitHub Actions may start individual runs late. The workflow sends an authenticated POST to `/api/cron/outbox` (override the URL with the repository variable `OUTBOX_ENDPOINT_URL`). Sites checks the bearer secret before processing any entries and retries only due entries (`next_attempt_at <= now`). The workflow runs independently of reminder jobs and site traffic. Administrators can still retry failed deliveries from the delivery log.
 
 ## Personal data
 

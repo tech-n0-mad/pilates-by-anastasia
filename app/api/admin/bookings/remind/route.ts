@@ -1,5 +1,5 @@
 import { getAuthorizedAdmin } from "@/lib/admin-auth";
-import { enqueueManualReminder, processOutbox } from "@/lib/outbox";
+import { attemptOutboxDelivery, enqueueManualReminder } from "@/lib/outbox";
 import { getRuntimeEnv } from "@/lib/runtime-env";
 import { isBookingId } from "@/lib/security";
 import { parseSessionId } from "@/lib/class-sessions";
@@ -18,9 +18,8 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const env = getRuntimeEnv();
-  const result = await enqueueManualReminder(env, bookingId);
+  const result = await enqueueManualReminder(env, bookingId, (ids) => attemptOutboxDelivery(env, ids));
   if (result === "invalid") return new Response("Booking not found", { status: 404 });
-  if (result === "queued") await processOutbox(env, 25);
 
   const returnTo =
     typeof sessionId === "string" && parseSessionId(sessionId)

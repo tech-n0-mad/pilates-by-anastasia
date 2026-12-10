@@ -160,14 +160,41 @@ export async function processOutbox(env: RuntimeEnv, limit = 10): Promise<number
     .bind(now, limit)
     .all<OutboxRow>();
 
+  return deliverOutboxRows(env, db, rows.results);
+}
+
+export async function attemptOutboxDelivery(env: RuntimeEnv, ids: readonly string[]): Promise<number> {
+  if (!env.DB || !ids.length) return 0;
+  const db = requireDb(env);
   let sent = 0;
-  for (const row of rows.results) {
+  for (const id of ids) {
+    try {
+      const row = await db
+        .prepare(
+          `SELECT id, booking_id, channel, recipient, template, payload, attempts
+           FROM notification_outbox
+           WHERE id = ? AND status IN ('pending', 'failed') AND next_attempt_at <= ?`,
+        )
+        .bind(id, Date.now())
+        .first<OutboxRow>();
+      if (row) sent += await deliverOutboxRows(env, db, [row]);
+    } catch (error) {
+      // The write already committed. The background job can recover an interrupted attempt.
+      console.error("Could not process newly queued notification", storedAdminError(error, "deliveryUnknown"));
+    }
+  }
+  return sent;
+}
+
+async function deliverOutboxRows(env: RuntimeEnv, db: D1Database, rows: OutboxRow[]): Promise<number> {
+  let sent = 0;
+  for (const row of rows) {
     const claimed = await db
       .prepare(
         `UPDATE notification_outbox SET status = 'processing', updated_at = ?
-         WHERE id = ? AND status IN ('pending', 'failed')`,
+         WHERE id = ? AND status IN ('pending', 'failed') AND attempts = ? AND next_attempt_at <= ?`,
       )
-      .bind(Date.now(), row.id)
+      .bind(Date.now(), row.id, row.attempts, Date.now())
       .run();
     if (!claimed.meta.changes) continue;
 
@@ -297,6 +324,7 @@ async function insertReminder(
 export async function enqueueUpcomingReminders(
   env: RuntimeEnv,
   now = new Date(),
+  dispatch?: (ids: string[]) => Promise<unknown>,
 ): Promise<number> {
   if (!env.DB) return 0;
   const db = requireDb(env);
@@ -314,7 +342,7 @@ export async function enqueueUpcomingReminders(
     .bind(warsawNow.date, tomorrow)
     .all<ReminderBookingRow>();
 
-  let queued = 0;
+  const queued: string[] = [];
   for (const booking of rows.results) {
     const withinWindow =
       (booking.class_date === warsawNow.date &&
@@ -322,14 +350,17 @@ export async function enqueueUpcomingReminders(
       (booking.class_date === tomorrow &&
         booking.class_time <= warsawNow.time);
     if (!withinWindow) continue;
-    if (await insertReminder(env, booking, `reminder-${booking.id}-${booking.cancellation_nonce_hash}`)) queued += 1;
+    const id = `reminder-${booking.id}-${booking.cancellation_nonce_hash}`;
+    if (await insertReminder(env, booking, id)) queued.push(id);
   }
-  return queued;
+  await dispatch?.(queued);
+  return queued.length;
 }
 
 export async function enqueueManualReminder(
   env: RuntimeEnv,
   bookingId: string,
+  dispatch?: (ids: string[]) => Promise<unknown>,
 ): Promise<"queued" | "invalid" | "cancelled" | "missing_recipient"> {
   const booking = await requireDb(env)
     .prepare(
@@ -346,10 +377,8 @@ export async function enqueueManualReminder(
   if (booking.status === "cancelled") return "cancelled";
   if (!reminderRecipient(booking)) return "missing_recipient";
 
-  const queued = await insertReminder(
-    env,
-    booking,
-    `manual-reminder-${booking.id}-${crypto.randomUUID()}`,
-  );
-  return queued ? "queued" : "cancelled";
+  const id = `manual-reminder-${booking.id}-${crypto.randomUUID()}`;
+  if (!(await insertReminder(env, booking, id))) return "cancelled";
+  await dispatch?.([id]);
+  return "queued";
 }

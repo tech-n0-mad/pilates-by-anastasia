@@ -1,6 +1,6 @@
 import { getAuthorizedAdmin } from "@/lib/admin-auth";
 import { cancelClassSession, parseSessionId } from "@/lib/class-sessions";
-import { processOutbox } from "@/lib/outbox";
+import { attemptOutboxDelivery } from "@/lib/outbox";
 import { getRuntimeEnv, isCalendarConfigured } from "@/lib/runtime-env";
 import { syncCalendarSession } from "@/lib/calendar-sync";
 
@@ -26,12 +26,12 @@ export async function POST(request: Request): Promise<Response> {
     env,
     sessionId,
     typeof note === "string" ? note : "",
+    (ids) => attemptOutboxDelivery(env, ids),
   );
   if (result === "invalid") {
     return new Response("Class session not found", { status: 404 });
   }
   if (result === "cancelled") {
-    await processOutbox(env, 50);
     if (isCalendarConfigured(env)) {
       try {
         await syncCalendarSession(env, sessionId);

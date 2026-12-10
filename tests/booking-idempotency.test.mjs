@@ -9,11 +9,20 @@ import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { renderToReadableStream } from "react-dom/server";
 
-function loadBookingModules(env, fetch = () => { throw new Error("External delivery is disabled"); }, adminRequest) {
+function loadBookingModules(env, fetch = () => { throw new Error("External delivery is disabled"); }, adminRequest, clock = Date) {
   const modules = new Map();
   const root = new URL("../", import.meta.url);
   function load(path, parent = root) {
     if (path === "cloudflare:workers") return { env };
+    if (path === "vinext/server/image-optimization") return {};
+    if (path === "vinext/server/app-router-entry") return {
+      default: {
+        fetch(request) {
+          const route = load(`@/app${new URL(request.url).pathname}/route`);
+          return route[request.method](request);
+        },
+      },
+    };
     if (adminRequest) {
       if (path === "react") return React;
       if (path === "react/jsx-runtime") return jsxRuntime;
@@ -39,7 +48,7 @@ function loadBookingModules(env, fetch = () => { throw new Error("External deliv
     });
     vm.runInNewContext(outputText, {
       module: loaded, exports: loaded.exports, require: (id) => load(id, file),
-      Error, crypto, TextEncoder, btoa, atob, URL, URLSearchParams,
+      Date: clock, Error, crypto, TextEncoder, btoa, atob, URL, URLSearchParams,
       Request, Response, fetch,
       document: adminRequest?.document, window: adminRequest?.window,
     }, { filename: path });
@@ -178,8 +187,7 @@ test("Telegram localizes menus, bookings, cancellation and reminders by account"
   const chooser = (await send({ text: "/language" }))[0];
   assert.deepEqual(chooser.reply_markup.inline_keyboard[0].map(({ text }) => text), ["English", "Русский"]);
 
-  assert.equal((await send({ data: bookingData }))[0].text, "Booking confirmed");
-  await processOutbox(env);
+  assert.equal((await send({ data: bookingData })).find(({ method }) => method === "answerCallbackQuery").text, "Booking confirmed");
   const confirmation = calls.find(({ method }) => method === "sendMessage");
   assert.match(confirmation.text, /^Booking confirmed.*\n[\s\S]*Europe\/Warsaw/u);
   assert.ok(confirmation.reply_markup.inline_keyboard.flat().some(({ text }) => text === "Add to calendar"));
@@ -216,7 +224,7 @@ test("Telegram localizes menus, bookings, cancellation and reminders by account"
   assert.equal((await send({ data: cancel }))[1].reply_markup.inline_keyboard[0][0].text, "Да, отменить");
   assert.equal((await send({ data: `cancel_confirm|${booking.id}` }))[0].text, "Запись отменена");
   assert.equal((await db.prepare("SELECT status FROM bookings").first()).status, "cancelled");
-  assert.equal((await send({ data: bookingData }))[0].text, "Запись подтверждена");
+  assert.equal((await send({ data: bookingData })).find(({ method }) => method === "answerCallbackQuery").text, "Запись подтверждена");
   assert.equal((await send({ data: "language|en" }))[0].text, "Language updated.");
   assert.match((await send({ text: "/help" }))[0].text, /^To book/u);
 });
@@ -239,6 +247,230 @@ async function localDb(t, beforeLocaleMigration) {
   }
   return db;
 }
+
+test("Worker reads leave delivery untouched and the authenticated outbox job honors backoff", { timeout: 30_000 }, async (t) => {
+  const db = await localDb(t);
+  const env = {
+    DB: db,
+    CRON_SECRET: "isolated-cron-secret",
+    CANCEL_TOKEN_SECRET: "isolated-cancellation-secret-not-for-production",
+    NOTIFICATION_PROVIDER: "resend",
+    RESEND_API_KEY: "isolated",
+    NOTIFICATION_FROM_EMAIL: "instructor@example.test",
+  };
+  let now = Date.now();
+  class Clock extends Date {
+    constructor(...args) {
+      if (args.length) super(...args);
+      else super(now);
+    }
+    static now() { return now; }
+  }
+  const deliveries = [];
+  const adminRequest = {};
+  const load = loadBookingModules(env, async (url, options) => {
+    assert.equal(url, "https://api.resend.com/emails");
+    deliveries.push(JSON.parse(options.body).to[0]);
+    return deliveries.length === 1 ? new Response("Try again", { status: 503 }) : Response.json({ id: "sent" });
+  }, adminRequest, Clock);
+  const worker = load("@/worker").default;
+  const { buildUpcomingSlots, getSessionId } = load("@/lib/schedule");
+  const { createBooking } = load("@/lib/bookings");
+  const { date: classDate, classType } = buildUpcomingSlots()[0];
+
+  async function request(path, init) {
+    const pending = [];
+    const response = await worker.fetch(new Request(`https://example.test/api/${path}`, init), env, {
+      waitUntil: (promise) => pending.push(promise),
+    });
+    await Promise.all(pending);
+    return response;
+  }
+  async function outbox() {
+    return (await db.prepare("SELECT * FROM notification_outbox ORDER BY id").all()).results;
+  }
+  function retry(secret) {
+    return request("cron/outbox", {
+      method: "POST",
+      headers: secret ? { Authorization: `Bearer ${secret}` } : {},
+    });
+  }
+
+  await createBooking(env, {
+    source: "email", name: "Older booking", email: "older@example.test", classDate, classType,
+    origin: "https://example.test",
+  });
+  const [older] = await outbox();
+  assert.equal((await request("schedule")).status, 200);
+  assert.equal((await request("public-config")).status, 200);
+  assert.deepEqual(await outbox(), [older]);
+  assert.deepEqual(deliveries, []);
+
+  const created = await request("bookings", {
+    method: "POST",
+    body: JSON.stringify({ name: "New booking", email: "new@example.test", classDate, classType, consent: true }),
+  });
+  assert.equal(created.status, 201);
+  const { bookingId } = await created.json();
+  assert.deepEqual(deliveries, ["new@example.test"]);
+  const before = await outbox();
+  const failed = before.find((row) => row.booking_id === bookingId);
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.attempts, 1);
+  assert.ok(failed.next_attempt_at > now);
+  assert.equal(await db.prepare("SELECT status FROM bookings WHERE id = ?").bind(bookingId).first("status"), "booked");
+
+  assert.equal((await retry()).status, 401);
+  assert.equal((await retry("wrong")).status, 401);
+  const secret = env.CRON_SECRET;
+  delete env.CRON_SECRET;
+  assert.equal((await retry(secret)).status, 401);
+  env.CRON_SECRET = secret;
+  for (const [path, fields] of [
+    ["admin/outbox/retry", {}],
+    ["admin/outbox/retry-one", { outbox_id: failed.id }],
+    ["admin/bookings/retry", { booking_id: bookingId }],
+  ]) {
+    const response = await request(path, { method: "POST", body: new URLSearchParams(fields) });
+    assert.equal(response.status, 403);
+  }
+  assert.deepEqual(await outbox(), before);
+  assert.deepEqual(deliveries, ["new@example.test"]);
+
+  now = failed.next_attempt_at - 1;
+  assert.deepEqual(await (await retry(env.CRON_SECRET)).json(), { ok: true, sent: 1 });
+  assert.deepEqual(deliveries, ["new@example.test", "older@example.test"]);
+  assert.deepEqual((await outbox()).find((row) => row.id === failed.id), failed);
+  assert.equal((await outbox()).find((row) => row.id === older.id).status, "sent");
+
+  now = failed.next_attempt_at;
+  assert.deepEqual(await (await retry(env.CRON_SECRET)).json(), { ok: true, sent: 1 });
+  assert.deepEqual(deliveries, ["new@example.test", "older@example.test", "new@example.test"]);
+  const sent = (await outbox()).find((row) => row.id === failed.id);
+  assert.equal(sent.status, "sent");
+  assert.equal(sent.attempts, 2);
+
+  // Place both bookings within the reminder window and queue unrelated due work.
+  now = Math.max(now, Date.parse(`${classDate}T00:00:00Z`));
+  await db.prepare("UPDATE notification_outbox SET status = 'pending', next_attempt_at = ? WHERE id = ?")
+    .bind(now, older.id).run();
+  const reminders = await request("cron/reminders", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.CRON_SECRET}` },
+  });
+  assert.deepEqual(await reminders.json(), { ok: true, queued: 2, sent: 2 });
+  const afterReminders = await outbox();
+  assert.equal(afterReminders.find((row) => row.id === older.id).status, "pending");
+  assert.equal(afterReminders.filter((row) => row.template === "booking_reminder" && row.status === "sent").length, 2);
+
+  async function runWorkerSchedule() {
+    const scheduled = [];
+    await worker.scheduled(null, env, { waitUntil: (promise) => scheduled.push(promise) });
+    await Promise.all(scheduled);
+  }
+  const workerReminder = afterReminders.find((row) => row.booking_id === bookingId && row.template === "booking_reminder");
+  await db.prepare("DELETE FROM notification_outbox WHERE id = ?").bind(workerReminder.id).run();
+  const beforeWorkerSchedule = deliveries.length;
+  await runWorkerSchedule();
+  assert.deepEqual(deliveries.slice(beforeWorkerSchedule), ["new@example.test"]);
+  const afterWorkerSchedule = await outbox();
+  assert.equal(afterWorkerSchedule.find((row) => row.id === workerReminder.id).status, "sent");
+  assert.deepEqual(
+    afterWorkerSchedule.filter((row) => row.id !== workerReminder.id),
+    afterReminders.filter((row) => row.id !== workerReminder.id),
+  );
+  await runWorkerSchedule();
+  assert.deepEqual(await outbox(), afterWorkerSchedule);
+
+  env.ADMIN_EMAIL = "admin@example.test";
+  adminRequest.email = env.ADMIN_EMAIL;
+  const sessionId = getSessionId(classDate, classType);
+  const actions = [
+    ["admin/bookings/remind", { booking_id: bookingId }, ["booking_reminder"], bookingId],
+    ["admin/bookings/cancel", { booking_id: bookingId }, ["admin_cancellation", "booking_cancellation"], bookingId],
+    ["admin/classes/cancel", { session_id: sessionId }, ["class_cancellation"], older.booking_id],
+  ];
+  for (const [path, fields, templates, recipientBooking] of actions) {
+    const previousIds = new Set((await outbox()).map((row) => row.id));
+    const response = await request(path, { method: "POST", body: new URLSearchParams(fields) });
+    assert.equal(response.status, 303);
+    const rows = await outbox();
+    const created = rows.filter((row) => !previousIds.has(row.id));
+    assert.deepEqual(created.map((row) => row.template).sort(), templates);
+    assert.ok(created.every((row) => row.booking_id === recipientBooking && row.status === "sent"));
+    assert.equal(rows.find((row) => row.id === older.id).status, "pending");
+  }
+
+  await db.prepare("UPDATE notification_outbox SET status = 'failed', next_attempt_at = ? WHERE id = ?")
+    .bind(now + 600_000, older.id).run();
+  const manual = await request("admin/outbox/retry-one", {
+    method: "POST",
+    body: new URLSearchParams({ outbox_id: older.id }),
+  });
+  assert.equal(manual.status, 303);
+  assert.equal((await outbox()).find((row) => row.id === older.id).status, "sent");
+});
+
+test("Overlapping outbox runs respect backoff when a selected row fails in another run", { timeout: 30_000 }, async (t) => {
+  const db = await localDb(t);
+  const env = {
+    DB: db,
+    CANCEL_TOKEN_SECRET: "isolated-cancellation-secret-not-for-production",
+    NOTIFICATION_PROVIDER: "resend",
+    RESEND_API_KEY: "isolated",
+    NOTIFICATION_FROM_EMAIL: "instructor@example.test",
+  };
+  let attempts = 0;
+  const load = loadBookingModules(env, async (url) => {
+    assert.equal(url, "https://api.resend.com/emails");
+    attempts += 1;
+    return new Response("Try again", { status: 503 });
+  });
+  const { createBooking } = load("@/lib/bookings");
+  const { buildUpcomingSlots } = load("@/lib/schedule");
+  const { processOutbox } = load("@/lib/outbox");
+  const { date: classDate, classType } = buildUpcomingSlots()[0];
+  await createBooking(env, {
+    source: "email", name: "Test booking", email: "participant@example.test", classDate, classType,
+    origin: "https://example.test",
+  });
+
+  const selected = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const pausedDb = {
+    prepare(sql) {
+      const statement = db.prepare(sql);
+      if (!sql.includes("ORDER BY created_at ASC LIMIT")) return statement;
+      return {
+        bind(...args) {
+          return {
+            async all() {
+              const rows = await statement.bind(...args).all();
+              selected.resolve();
+              await resume.promise;
+              return rows;
+            },
+          };
+        },
+      };
+    },
+  };
+  const firstRun = processOutbox({ ...env, DB: pausedDb });
+  await Promise.race([selected.promise, firstRun]);
+  try {
+    assert.equal(await processOutbox(env), 0);
+    const failed = await db.prepare("SELECT status, attempts, next_attempt_at FROM notification_outbox").first();
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.attempts, 1);
+    assert.ok(failed.next_attempt_at > Date.now());
+    resume.resolve();
+    assert.equal(await firstRun, 0);
+    assert.equal(attempts, 1);
+    assert.deepEqual(await db.prepare("SELECT status, attempts, next_attempt_at FROM notification_outbox").first(), failed);
+  } finally {
+    resume.resolve();
+  }
+});
 
 test("New email calendar links and ICS localize the same Warsaw bookings in winter and summer", { timeout: 30_000 }, async (t) => {
   const db = await localDb(t);
@@ -464,7 +696,8 @@ test("email API and Telegram webhook report concurrent duplicates with separate 
   const bookAction = `book|${classDate}|${classType}`;
   const botResponses = await Promise.all([telegramRequest("a", bookAction), telegramRequest("b", bookAction)]);
   assert.deepEqual(botResponses.map(({ status }) => status), [200, 200]);
-  assert.deepEqual(telegramCalls.map(({ text }) => text).sort(), ["Booking confirmed", "You already have a booking"]);
+  assert.deepEqual(telegramCalls.filter(({ method }) => method === "answerCallbackQuery").map(({ text }) => text).sort(), ["Booking confirmed", "You already have a booking"]);
+  assert.equal(telegramCalls.filter(({ method }) => method === "sendMessage").length, 2);
 
   const { results: bookings } = await db.prepare("SELECT id, identity_key, status FROM bookings ORDER BY identity_key").all();
   assert.deepEqual(bookings.map(({ identity_key, status }) => [identity_key, status]), [
@@ -480,6 +713,7 @@ test("email API and Telegram webhook report concurrent duplicates with separate 
   ]);
 
   env.DB = db;
+  telegramCalls.length = 0;
   assert.equal((await telegramRequest("cancel", `cancel|${telegram.id}`)).status, 200);
   const confirmation = telegramCalls.find(({ method }) => method === "sendMessage");
   const confirmAction = confirmation.reply_markup.inline_keyboard[0][0].callback_data;

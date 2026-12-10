@@ -102,6 +102,7 @@ function cleanName(value: string): string {
 export async function createBooking(
   env: RuntimeEnv,
   input: CreateBookingInput,
+  dispatch?: (ids: string[]) => Promise<unknown>,
 ): Promise<BookingResult> {
   const db = requireDb(env);
   const name = cleanName(input.name);
@@ -240,11 +241,12 @@ export async function createBooking(
   statements.push(
     db.prepare("SELECT status FROM class_sessions WHERE id = ?").bind(session.id),
   );
-  const results = await db.batch<{ status: string }>(statements);
+  const results = await db.batch<{ status: string; id: string }>(statements);
   if (results.at(-1)?.results[0]?.status !== "scheduled") {
     throw new BookingError("cancelled");
   }
   if (!results[0].meta.changes) return { id, duplicate: true, slot };
+  await dispatch?.(results.slice(2, -1).flatMap((result) => result.results.map((row) => row.id)));
   return { id, duplicate: false, cancelToken, slot };
 }
 
@@ -269,7 +271,7 @@ function outboxStatement(
       `INSERT INTO notification_outbox (
         id, booking_id, channel, recipient, template, payload,
         status, attempts, next_attempt_at, created_at, updated_at
-      ) ${insert}`,
+      ) ${insert} RETURNING id`,
     )
     .bind(
       crypto.randomUUID(),
@@ -471,6 +473,7 @@ export async function getTelegramBookings(
 export async function cancelBookingByAdmin(
   env: RuntimeEnv,
   bookingId: string,
+  dispatch?: (ids: string[]) => Promise<unknown>,
 ): Promise<"cancelled" | "already_cancelled" | "invalid"> {
   const db = requireDb(env);
   const booking = await db
@@ -574,6 +577,7 @@ export async function cancelBookingByAdmin(
     );
   }
 
-  await db.batch(statements);
+  const results = await db.batch<{ id: string }>(statements);
+  await dispatch?.(results.slice(1).flatMap((result) => result.results.map((row) => row.id)));
   return "cancelled";
 }
