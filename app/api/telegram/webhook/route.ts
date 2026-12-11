@@ -2,6 +2,7 @@ import {
   cancelTelegramBooking,
   createBooking,
   getTelegramBookings,
+  getTelegramCancellation,
   personalGoogleCalendarUrl,
   type TelegramBooking,
 } from "@/lib/bookings";
@@ -177,7 +178,7 @@ async function sendAbout(env: TelegramEnv, chatId: string, locale: Locale) {
 }
 
 async function sendMyBookings(env: TelegramEnv, chatId: string, userId: string, locale: Locale) {
-  const bookings = await getTelegramBookings(env, userId);
+  const bookings = await getTelegramBookings(env, userId, new Date());
   if (!bookings.length) {
     await sendTelegramMessage(env, chatId, telegramText[locale].noBookings, scheduleNavigationKeyboard(locale));
     return;
@@ -318,16 +319,23 @@ export async function POST(request: Request): Promise<Response> {
   if (data.startsWith("cancel_confirm|")) {
     const bookingId = data.slice("cancel_confirm|".length);
     const result = await cancelTelegramBooking(env, bookingId, String(callback.from.id));
-    const text = result === "cancelled" ? telegramText[locale].cancelled : result === "already_cancelled" ? telegramText[locale].alreadyCancelled : telegramText[locale].cancelFailed;
+    const text = result === "cancelled" ? telegramText[locale].cancelled
+      : result === "already_cancelled" ? telegramText[locale].alreadyCancelled
+      : result === "closed" ? telegramText[locale].cancellationClosed
+      : telegramText[locale].cancelFailed;
     await answerCallback(env.TELEGRAM_BOT_TOKEN, callback.id, text);
     if (result === "cancelled") await sendSchedule(env, String(chatId), locale);
     return Response.json({ ok: true });
   }
   if (data.startsWith("cancel|")) {
     const bookingId = data.slice("cancel|".length);
-    const booking = (await getTelegramBookings(env, String(callback.from.id))).find((item) => item.id === bookingId);
-    if (!booking) {
-      await answerCallback(env.TELEGRAM_BOT_TOKEN, callback.id, telegramText[locale].notFound);
+    const userId = String(callback.from.id);
+    const booking = await getTelegramCancellation(env, bookingId, userId);
+    if (booking.state !== "eligible") {
+      const text = booking.state === "closed" ? telegramText[locale].cancellationClosed
+        : booking.state === "already_cancelled" ? telegramText[locale].alreadyCancelled
+        : telegramText[locale].notFound;
+      await answerCallback(env.TELEGRAM_BOT_TOKEN, callback.id, text);
       return Response.json({ ok: true });
     }
     await answerCallback(env.TELEGRAM_BOT_TOKEN, callback.id, telegramText[locale].confirmCancel);

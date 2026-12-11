@@ -19,7 +19,7 @@ import {
 } from "@/lib/class-sessions";
 import { isCalendarConfigured, type RuntimeEnv } from "@/lib/runtime-env";
 import type { CalendarSyncStatus } from "@/lib/calendar-sync";
-import { formatClassDate } from "@/lib/schedule";
+import { formatClassDate, getWarsawDateTime } from "@/lib/schedule";
 
 export const dynamic = "force-dynamic";
 
@@ -107,7 +107,10 @@ async function ClassSessionContent({
 
   const bookings = bookingsResult.results;
   const sessionStatus = session?.status ?? "scheduled";
-  const ended = hasSessionEnded(parsed.classDate, classTime);
+  const now = new Date();
+  const ended = hasSessionEnded(parsed.classDate, classTime, now);
+  const [today, time] = getWarsawDateTime(now);
+  const canCancelBooking = parsed.classDate > today || (parsed.classDate === today && classTime > time);
   const notice = actionMessage(locale, action);
   const calendarStatus = session?.calendar_sync_status ?? "pending";
   const calendarConfigured = isCalendarConfigured(runtimeEnv);
@@ -212,7 +215,7 @@ async function ClassSessionContent({
         </section>
       ) : null}
 
-      <AttendanceManager copy={copy} sessionId={sessionId} bookings={bookings} ended={ended} sessionStatus={sessionStatus} />
+      <AttendanceManager copy={copy} sessionId={sessionId} bookings={bookings} ended={ended} canCancelBooking={canCancelBooking} sessionStatus={sessionStatus} />
     </main>
   );
 }

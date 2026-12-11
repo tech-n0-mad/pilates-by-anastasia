@@ -17,7 +17,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!verified) return Response.redirect(new URL(path, request.url), 303);
 
   const state = await cancelBooking(env, verified.bookingId, verified.nonce);
-  const queryState = state === "cancelled" || state === "already_cancelled" ? state : "";
+  const queryState = state === "invalid" ? "" : state;
   return Response.redirect(
     new URL(`${path}${queryState ? `?state=${queryState}` : ""}`, request.url),
     303,

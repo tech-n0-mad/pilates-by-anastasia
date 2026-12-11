@@ -31,7 +31,7 @@ export async function POST(request: Request): Promise<Response> {
   const redirectUrl = new URL(returnTo, request.url);
   redirectUrl.searchParams.set(
     "action",
-    result === "cancelled" ? "cancelled" : "already_cancelled",
+    result === "closed" ? "cancellation_closed" : result,
   );
   if (returnTo === "/admin") redirectUrl.hash = "bookings";
   return Response.redirect(redirectUrl, 303);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-11
+
+### Changed
+
+- US-003: Telegram My Bookings now shows only upcoming classes, with the soonest first. Participants can cancel via Telegram or email until one hour before class, and administrators can cancel individual bookings until class starts.
+
 ## 2026-12-10
 
 ### Changed

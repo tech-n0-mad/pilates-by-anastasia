@@ -20,6 +20,7 @@ type Props = {
   sessionId: string;
   bookings: Booking[];
   ended: boolean;
+  canCancelBooking: boolean;
   sessionStatus: ClassSessionStatus;
 };
 
@@ -29,7 +30,7 @@ function attendanceLabel(value: AttendanceStatus, copy: AdminMessages): string {
   return copy.unmarked;
 }
 
-export function AttendanceManager({ copy, sessionId, bookings: initialBookings, ended, sessionStatus }: Props) {
+export function AttendanceManager({ copy, sessionId, bookings: initialBookings, ended, canCancelBooking, sessionStatus }: Props) {
   const [bookings, setBookings] = useState(initialBookings);
   const [pending, setPending] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -157,11 +158,13 @@ export function AttendanceManager({ copy, sessionId, bookings: initialBookings, 
                             <input type="hidden" name="session_id" value={sessionId} />
                             <button className="adminTextButton" type="submit">{copy.sendReminder}</button>
                           </form>
-                          <form action="/api/admin/bookings/cancel" method="post">
-                            <input type="hidden" name="booking_id" value={booking.id} />
-                            <input type="hidden" name="session_id" value={sessionId} />
-                            <button className="adminTextButton" type="submit">{copy.cancelBooking}</button>
-                          </form>
+                          {canCancelBooking && sessionStatus === "scheduled" && (
+                            <form action="/api/admin/bookings/cancel" method="post">
+                              <input type="hidden" name="booking_id" value={booking.id} />
+                              <input type="hidden" name="session_id" value={sessionId} />
+                              <button className="adminTextButton" type="submit">{copy.cancelBooking}</button>
+                            </form>
+                          )}
                         </>
                       )}
                       {booking.status === "booked" && ended && (

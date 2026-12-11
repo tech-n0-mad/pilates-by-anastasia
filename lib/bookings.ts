@@ -4,7 +4,7 @@ import { createCancellationToken, createNonce, sha256 } from "@/lib/security";
 import { ensureScheduledSession } from "@/lib/class-sessions";
 import { BookingError } from "@/lib/booking-error";
 import { sitePath, type Locale } from "@/messages";
-import { getValidSlot, type ClassType, type ScheduleSlot } from "@/lib/schedule";
+import { BOOKING_CUTOFF_MINUTES, getValidSlot, getWarsawDateTime, type ClassType, type ScheduleSlot } from "@/lib/schedule";
 import { telegramClassTitle, telegramText } from "@/lib/telegram-language";
 import type { BookingNotification, NotificationTemplate } from "@/lib/notifications";
 
@@ -258,14 +258,11 @@ function outboxStatement(
   template: NotificationTemplate,
   payload: BookingNotification,
   now: number,
-  bookingNonceHash?: string,
+  bookingNonceHash: string,
+  bookingStatus: "booked" | "cancelled" = "booked",
 ): D1PreparedStatement {
-  // In the booking batch, only the request that stored its nonce may enqueue notifications.
-  const values = "?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?";
-  const insert = bookingNonceHash
-    ? `SELECT ${values} FROM bookings
-       WHERE id = ? AND status = 'booked' AND cancellation_nonce_hash = ?`
-    : `VALUES (${values})`;
+  const insert = `SELECT ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ? FROM bookings
+       WHERE id = ? AND status = ? AND cancellation_nonce_hash = ?`;
   return db
     .prepare(
       `INSERT INTO notification_outbox (
@@ -283,42 +280,102 @@ function outboxStatement(
       now,
       now,
       now,
-      ...(bookingNonceHash ? [bookingId, bookingNonceHash] : []),
+      bookingId, bookingStatus, bookingNonceHash,
     );
 }
 
-export async function cancelBooking(
+type CancellationActor =
+  | { kind: "email"; nonce: string }
+  | { kind: "telegram"; userId: string }
+  | { kind: "admin" };
+
+type CancellationState = "eligible" | "closed" | "already_cancelled" | "invalid";
+type CancellationResult = Exclude<CancellationState, "eligible"> | "cancelled";
+
+type CancellationBooking = {
+  attendee_name: string;
+  attendee_email: string | null;
+  source: BookingSource;
+  class_date: string;
+  class_type: ClassType;
+  class_time: string;
+  telegram_chat_id: string | null;
+  status: "booked" | "cancelled";
+  session_status: "scheduled" | "cancelled" | null;
+  notification_locale: Locale;
+  cancellation_nonce_hash: string;
+};
+
+async function findCancellationBooking(db: D1Database, bookingId: string, actor: CancellationActor) {
+  const identity = actor.kind === "telegram" ? "AND b.telegram_user_id = ?"
+    : actor.kind === "email" ? "AND b.cancellation_nonce_hash = ?" : "";
+  const credentials = actor.kind === "telegram" ? [actor.userId]
+    : actor.kind === "email" ? [await sha256(actor.nonce)] : [];
+  return db.prepare(
+    `SELECT b.attendee_name, b.attendee_email, b.source, b.class_date, b.class_type,
+       b.class_time, b.telegram_chat_id, b.status, b.notification_locale, b.cancellation_nonce_hash,
+       s.status AS session_status
+     FROM bookings b LEFT JOIN class_sessions s ON s.id = b.session_id
+     WHERE b.id = ? ${identity}`,
+  ).bind(bookingId, ...credentials).first<CancellationBooking>();
+}
+
+function cancellationCutoff(actor: CancellationActor, now: number): [string, string] {
+  const leadMinutes = actor.kind === "admin" ? 0 : BOOKING_CUTOFF_MINUTES;
+  return getWarsawDateTime(new Date(now + leadMinutes * 60_000));
+}
+
+function cancellationState(booking: CancellationBooking, [date, time]: [string, string]): CancellationState {
+  if (booking.status === "cancelled" || booking.session_status === "cancelled") return "already_cancelled";
+  return booking.class_date > date || (booking.class_date === date && booking.class_time > time)
+    ? "eligible" : "closed";
+}
+
+export async function getEmailCancellationState(env: RuntimeEnv, bookingId: string, nonce: string) {
+  if (!env.DB) return "invalid";
+  const actor = { kind: "email", nonce } as const;
+  const booking = await findCancellationBooking(requireDb(env), bookingId, actor);
+  return booking ? cancellationState(booking, cancellationCutoff(actor, Date.now())) : "invalid";
+}
+
+export async function getTelegramCancellation(env: RuntimeEnv, bookingId: string, userId: string) {
+  const actor = { kind: "telegram", userId } as const;
+  const booking = await findCancellationBooking(requireDb(env), bookingId, actor);
+  if (!booking) return { state: "invalid" } as const;
+  const state = cancellationState(booking, cancellationCutoff(actor, Date.now()));
+  return state === "eligible"
+    ? { state: "eligible" as const, classDate: booking.class_date, classType: booking.class_type, classTime: booking.class_time }
+    : { state };
+}
+
+async function cancelIndividualBooking(
   env: RuntimeEnv,
   bookingId: string,
-  nonce: string,
-): Promise<"cancelled" | "already_cancelled" | "invalid"> {
+  actor: CancellationActor,
+  dispatch?: (ids: string[]) => Promise<unknown>,
+): Promise<CancellationResult> {
   const db = requireDb(env);
-  const booking = await db
-    .prepare(
-      `SELECT id, attendee_name, attendee_email, source, class_date,
-        class_type, class_time, status, cancellation_nonce_hash,
-        telegram_chat_id, notification_locale
-      FROM bookings WHERE id = ?`,
-    )
-    .bind(bookingId)
-    .first<{
-      id: string;
-      attendee_name: string;
-      attendee_email: string | null;
-      source: BookingSource;
-      class_date: string;
-      class_type: ClassType;
-      class_time: string;
-      status: "booked" | "cancelled";
-      cancellation_nonce_hash: string;
-      telegram_chat_id: string | null;
-      notification_locale: Locale;
-    }>();
+  const booking = await findCancellationBooking(db, bookingId, actor);
+  if (!booking) return "invalid";
 
-  if (!booking || (await sha256(nonce)) !== booking.cancellation_nonce_hash) return "invalid";
-  if (booking.status === "cancelled") return "already_cancelled";
-
+  // Give this batch a unique marker so a competing cancellation cannot enqueue these notices.
+  const mutationHash = await sha256(createNonce());
   const now = Date.now();
+  const cutoff = cancellationCutoff(actor, now);
+  const state = cancellationState(booking, cutoff);
+  if (state !== "eligible") return state;
+  const kind = actor.kind === "admin" ? "admin" : "participant";
+  const statements = [db.prepare(
+    `UPDATE bookings SET status = 'cancelled', cancelled_at = ?, cancellation_kind = ?,
+       attendance_status = 'unmarked', attendance_marked_at = NULL, updated_at = ?,
+       cancellation_nonce_hash = ?
+     WHERE id = ? AND status = 'booked' AND cancellation_nonce_hash = ?
+       AND (class_date, class_time) > (?, ?)
+       AND (session_id IS NULL OR EXISTS (
+         SELECT 1 FROM class_sessions WHERE id = bookings.session_id AND status = 'scheduled'
+       ))`,
+  ).bind(now, kind, now, mutationHash, bookingId, booking.cancellation_nonce_hash, ...cutoff)];
+
   const payload: BookingNotification = {
     bookingId,
     name: booking.attendee_name,
@@ -330,120 +387,49 @@ export async function cancelBooking(
     classTime: booking.class_time,
     timezone: "Europe/Warsaw",
   };
-  const statements: D1PreparedStatement[] = [
-    db
-      .prepare(
-        `UPDATE bookings SET status = 'cancelled', cancelled_at = ?,
-          cancellation_kind = 'participant', attendance_status = 'unmarked',
-          attendance_marked_at = NULL, updated_at = ?, cancellation_nonce_hash = ?
-          WHERE id = ?`,
-      )
-      .bind(now, now, await sha256(`used:${nonce}`), bookingId),
-  ];
-
-  if (booking.attendee_email) {
-    statements.push(
-      outboxStatement(db, bookingId, "email", booking.attendee_email, "booking_cancellation", payload, now),
-    );
-  } else if (booking.telegram_chat_id) {
-    statements.push(
-      outboxStatement(db, bookingId, "telegram", booking.telegram_chat_id, "booking_cancellation", payload, now),
-    );
+  if (actor.kind !== "telegram") {
+    if (booking.attendee_email) {
+      statements.push(outboxStatement(db, bookingId, "email", booking.attendee_email, "booking_cancellation", payload, now, mutationHash, "cancelled"));
+    } else if (booking.telegram_chat_id) {
+      statements.push(outboxStatement(db, bookingId, "telegram", booking.telegram_chat_id, "booking_cancellation", payload, now, mutationHash, "cancelled"));
+    }
   }
   if (env.ADMIN_EMAIL) {
-    statements.push(
-      outboxStatement(db, bookingId, "email", env.ADMIN_EMAIL, "admin_cancellation", payload, now),
-    );
+    statements.push(outboxStatement(db, bookingId, "email", env.ADMIN_EMAIL, "admin_cancellation", payload, now, mutationHash, "cancelled"));
   }
   if (env.ADMIN_TELEGRAM_CHAT_ID) {
-    statements.push(
-      outboxStatement(
-        db,
-        bookingId,
-        "telegram",
-        env.ADMIN_TELEGRAM_CHAT_ID,
-        "admin_cancellation",
-        payload,
-        now,
-      ),
-    );
+    statements.push(outboxStatement(db, bookingId, "telegram", env.ADMIN_TELEGRAM_CHAT_ID, "admin_cancellation", payload, now, mutationHash, "cancelled"));
   }
-  await db.batch(statements);
+  const results = await db.batch<{ id: string }>(statements);
+  if (!results[0].meta.changes) {
+    const current = await findCancellationBooking(db, bookingId, actor);
+    const currentState = current && cancellationState(current, cancellationCutoff(actor, Date.now()));
+    return !currentState || currentState === "eligible" ? "invalid" : currentState;
+  }
+  await dispatch?.(results.slice(1).flatMap((result) => result.results.map((row) => row.id)));
   return "cancelled";
 }
 
-export async function cancelTelegramBooking(
+export function cancelBooking(env: RuntimeEnv, bookingId: string, nonce: string) {
+  return cancelIndividualBooking(env, bookingId, { kind: "email", nonce });
+}
+
+export function cancelTelegramBooking(env: RuntimeEnv, bookingId: string, userId: string) {
+  return cancelIndividualBooking(env, bookingId, { kind: "telegram", userId });
+}
+
+export function cancelBookingByAdmin(
   env: RuntimeEnv,
   bookingId: string,
-  telegramUserId: string,
-): Promise<"cancelled" | "already_cancelled" | "invalid"> {
-  const db = requireDb(env);
-  const booking = await db
-    .prepare(
-      `SELECT attendee_name, attendee_email, source, class_date, class_type,
-       class_time, telegram_chat_id, cancellation_nonce_hash, status
-       FROM bookings WHERE id = ? AND telegram_user_id = ?`,
-    )
-    .bind(bookingId, telegramUserId)
-    .first<{
-      attendee_name: string;
-      attendee_email: string | null;
-      source: BookingSource;
-      class_date: string;
-      class_type: ClassType;
-      class_time: string;
-      telegram_chat_id: string | null;
-      cancellation_nonce_hash: string;
-      status: string;
-    }>();
-  if (!booking) return "invalid";
-  if (booking.status === "cancelled") return "already_cancelled";
-
-  const now = Date.now();
-  const payload: BookingNotification = {
-    bookingId,
-    name: booking.attendee_name,
-    email: booking.attendee_email ?? undefined,
-    source: booking.source,
-    classDate: booking.class_date,
-    classType: booking.class_type,
-    classTime: booking.class_time,
-    timezone: "Europe/Warsaw",
-  };
-  const statements: D1PreparedStatement[] = [
-    db.prepare(
-      `UPDATE bookings SET status = 'cancelled', cancelled_at = ?,
-       cancellation_kind = 'participant', attendance_status = 'unmarked',
-       attendance_marked_at = NULL, updated_at = ?, cancellation_nonce_hash = ?
-       WHERE id = ?`,
-    )
-      .bind(now, now, await sha256(`telegram-used:${bookingId}:${now}`), bookingId),
-  ];
-  if (env.ADMIN_EMAIL) {
-    statements.push(
-      outboxStatement(db, bookingId, "email", env.ADMIN_EMAIL, "admin_cancellation", payload, now),
-    );
-  }
-  if (env.ADMIN_TELEGRAM_CHAT_ID) {
-    statements.push(
-      outboxStatement(
-        db,
-        bookingId,
-        "telegram",
-        env.ADMIN_TELEGRAM_CHAT_ID,
-        "admin_cancellation",
-        payload,
-        now,
-      ),
-    );
-  }
-  await db.batch(statements);
-  return "cancelled";
+  dispatch?: (ids: string[]) => Promise<unknown>,
+) {
+  return cancelIndividualBooking(env, bookingId, { kind: "admin" }, dispatch);
 }
 
 export async function getTelegramBookings(
   env: RuntimeEnv,
   telegramUserId: string,
+  upcomingAfter = new Date(),
 ): Promise<TelegramBooking[]> {
   const rows = await requireDb(env)
     .prepare(
@@ -451,9 +437,10 @@ export async function getTelegramBookings(
        FROM bookings b LEFT JOIN class_sessions s ON s.id = b.session_id
        WHERE b.telegram_user_id = ? AND b.status = 'booked'
          AND (s.status IS NULL OR s.status = 'scheduled')
+         AND (b.class_date, b.class_time) > (?, ?)
        ORDER BY b.class_date ASC, b.class_time ASC LIMIT 12`,
     )
-    .bind(telegramUserId)
+    .bind(telegramUserId, ...getWarsawDateTime(upcomingAfter))
     .all<{
       id: string;
       class_date: string;
@@ -468,116 +455,4 @@ export async function getTelegramBookings(
     classTime: row.class_time,
     meetUrl: meetingUrl(env, row.class_type, row.meet_url),
   }));
-}
-
-export async function cancelBookingByAdmin(
-  env: RuntimeEnv,
-  bookingId: string,
-  dispatch?: (ids: string[]) => Promise<unknown>,
-): Promise<"cancelled" | "already_cancelled" | "invalid"> {
-  const db = requireDb(env);
-  const booking = await db
-    .prepare(
-      `SELECT attendee_name, attendee_email, source, class_date, class_type,
-       class_time, telegram_chat_id, status, notification_locale
-       FROM bookings WHERE id = ?`,
-    )
-    .bind(bookingId)
-    .first<{
-      attendee_name: string;
-      attendee_email: string | null;
-      source: BookingSource;
-      class_date: string;
-      class_type: ClassType;
-      class_time: string;
-      telegram_chat_id: string | null;
-      status: "booked" | "cancelled";
-      notification_locale: Locale;
-    }>();
-  if (!booking) return "invalid";
-  if (booking.status === "cancelled") return "already_cancelled";
-
-  const now = Date.now();
-  const payload: BookingNotification = {
-    bookingId,
-    name: booking.attendee_name,
-    email: booking.attendee_email ?? undefined,
-    source: booking.source,
-    locale: booking.notification_locale,
-    classDate: booking.class_date,
-    classType: booking.class_type,
-    classTime: booking.class_time,
-    timezone: "Europe/Warsaw",
-  };
-  const statements: D1PreparedStatement[] = [
-    db
-      .prepare(
-        `UPDATE bookings SET status = 'cancelled', cancelled_at = ?,
-         cancellation_kind = 'admin', attendance_status = 'unmarked',
-         attendance_marked_at = NULL, updated_at = ?, cancellation_nonce_hash = ?
-         WHERE id = ?`,
-      )
-      .bind(
-        now,
-        now,
-        await sha256(`admin-used:${bookingId}:${now}`),
-        bookingId,
-      ),
-  ];
-
-  if (booking.attendee_email) {
-    statements.push(
-      outboxStatement(
-        db,
-        bookingId,
-        "email",
-        booking.attendee_email,
-        "booking_cancellation",
-        payload,
-        now,
-      ),
-    );
-  } else if (booking.telegram_chat_id) {
-    statements.push(
-      outboxStatement(
-        db,
-        bookingId,
-        "telegram",
-        booking.telegram_chat_id,
-        "booking_cancellation",
-        payload,
-        now,
-      ),
-    );
-  }
-  if (env.ADMIN_EMAIL) {
-    statements.push(
-      outboxStatement(
-        db,
-        bookingId,
-        "email",
-        env.ADMIN_EMAIL,
-        "admin_cancellation",
-        payload,
-        now,
-      ),
-    );
-  }
-  if (env.ADMIN_TELEGRAM_CHAT_ID) {
-    statements.push(
-      outboxStatement(
-        db,
-        bookingId,
-        "telegram",
-        env.ADMIN_TELEGRAM_CHAT_ID,
-        "admin_cancellation",
-        payload,
-        now,
-      ),
-    );
-  }
-
-  const results = await db.batch<{ id: string }>(statements);
-  await dispatch?.(results.slice(1).flatMap((result) => result.results.map((row) => row.id)));
-  return "cancelled";
 }

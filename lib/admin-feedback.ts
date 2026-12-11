@@ -9,6 +9,7 @@ const en = {
   attendance_too_early: "Attendance can be marked after the class ends.",
   cancelled: "Booking cancelled. Notifications were queued.",
   already_cancelled: "This booking was already cancelled.",
+  cancellation_closed: "Cancellation is closed because the class has started.",
   retried: "Delivery retry completed.",
   reminder_queued: "Reminder queued for the participant.",
   reminder_unavailable: "A reminder cannot be sent for this booking.",
@@ -27,6 +28,7 @@ const ru: typeof en = {
   attendance_too_early: "Посещаемость можно отметить после завершения занятия.",
   cancelled: "Запись отменена. Уведомления поставлены в очередь.",
   already_cancelled: "Эта запись уже была отменена.",
+  cancellation_closed: "Занятие уже началось. Отмена записи закрыта.",
   retried: "Повторная отправка выполнена.",
   reminder_queued: "Напоминание участнику поставлено в очередь.",
   reminder_unavailable: "Напоминание нельзя отправить для этой записи.",
@@ -44,7 +46,7 @@ export function actionMessage(locale: Locale, action?: string): string | null {
 }
 
 export function actionTone(action?: string): AdminFeedbackTone {
-  return action && ["calendar_error", "calendar_not_configured", "telegram_error", "attendance_too_early", "reminder_unavailable"].includes(action)
+  return action && ["calendar_error", "calendar_not_configured", "telegram_error", "attendance_too_early", "reminder_unavailable", "cancellation_closed"].includes(action)
     ? "error"
     : "success";
 }

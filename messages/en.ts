@@ -63,6 +63,7 @@ export const en = {
     confirm: { title: "Cancel this booking?", text: "Confirm the cancellation. This can’t be undone, but you can book again." },
     invalid: { title: "This link is invalid", text: "The link may have expired or already been used. Check your most recent confirmation email." },
     cancelled: { title: "Booking cancelled", text: "Your booking has been cancelled. We hope to see you another time." },
+    closed: { title: "Self-service cancellation is closed", text: "Self-service cancellation closes one hour before class." },
     already_cancelled: { title: "Booking already cancelled", text: "This link has already been used. You don’t need to do anything else." },
   },
 };

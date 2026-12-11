@@ -248,6 +248,170 @@ async function localDb(t, beforeLocaleMigration) {
   return db;
 }
 
+test("Telegram My Bookings filters before the limit and enforces the cancellation cutoff", { timeout: 30_000 }, async (t) => {
+  const db = await localDb(t);
+  const env = {
+    DB: db,
+    CALENDAR_ENABLED: "true",
+    TELEGRAM_WEBHOOK_SECRET: "isolated-webhook",
+    TELEGRAM_BOT_TOKEN: "isolated-bot",
+  };
+  let now = Date.parse("2026-07-14T16:59:59.999Z");
+  class Clock extends Date {
+    constructor(...args) { super(...(args.length ? args : [now])); }
+    static now() { return now; }
+  }
+  const messages = [];
+  let callbackText;
+  const load = loadBookingModules(env, async (url, options) => {
+    assert.match(url, /^https:\/\/api\.telegram\.org\/botisolated-bot\/(answerCallbackQuery|sendMessage)$/u);
+    if (url.endsWith("/sendMessage")) messages.push(JSON.parse(options.body));
+    if (url.endsWith("/answerCallbackQuery")) callbackText = JSON.parse(options.body).text;
+    return Response.json({ ok: true });
+  }, undefined, Clock);
+  const { POST: webhook } = load("@/app/api/telegram/webhook/route");
+  const { telegramText } = load("@/lib/telegram-language");
+  const meetUrl = "https://meet.example.test/upcoming";
+  await db.batch([["later", "2026-07-21", "scheduled"], ["closed", "2026-07-28", "cancelled"]]
+    .map(([id, date, status]) => db.prepare(`INSERT INTO class_sessions
+      (id, class_date, class_type, class_time, timezone, status, meet_url, created_at, updated_at)
+      VALUES (?, ?, 'beginner', '19:00', 'Europe/Warsaw', ?, ?, 0, 0)`)
+      .bind(id, date, status, meetUrl)));
+
+  const history = Array.from({ length: 12 }, (_, index) =>
+    [`past-${index}`, new Date(Date.UTC(2026, 6, 7 - 7 * index)).toISOString().slice(0, 10)]);
+  const fixtures = [
+    ["future", "2026-07-21", "booked", "later"],
+    ...history,
+    ["boundary", "2026-07-14"],
+    ["cancelled-session", "2026-07-28", "booked", "closed"],
+    ["cancelled-booking", "2026-08-04", "cancelled"],
+  ];
+  await db.batch(fixtures.map(([id, date, status = "booked", sessionId = null]) =>
+    db.prepare(`INSERT INTO bookings
+      (id, identity_key, source, attendee_name, telegram_user_id, class_date, class_type,
+       class_time, status, session_id, attendance_status, cancellation_nonce_hash, created_at, updated_at)
+      VALUES (?, 'telegram:42', 'telegram', 'Isolated Participant', '42', ?, 'beginner',
+              '19:00', ?, ?, ?, 'isolated-hash', 0, 0)`)
+      .bind(id, date, status, sessionId, id === "past-0" ? "attended" : "unmarked")));
+
+  async function press(data, userId = 42) {
+    messages.length = 0;
+    const response = await webhook(new Request("https://example.test/api/telegram/webhook", {
+      method: "POST",
+      headers: { "x-telegram-bot-api-secret-token": env.TELEGRAM_WEBHOOK_SECRET },
+      body: JSON.stringify({
+        callback_query: { id: data, data, from: { id: userId }, message: { chat: { id: userId } } },
+      }),
+    }));
+    assert.equal(response.status, 200);
+    return messages.flatMap(({ reply_markup }) => reply_markup?.inline_keyboard.flat() ?? []);
+  }
+
+  const cancelActions = (buttons) => buttons.map(({ callback_data }) => callback_data)
+    .filter((action) => action?.startsWith("cancel|"));
+  const buttons = await press("my_bookings");
+  assert.deepEqual(cancelActions(buttons), ["cancel|boundary", "cancel|future"]);
+  assert.ok(buttons.some(({ url }) => url === meetUrl));
+  assert.ok(buttons.some(({ url }) => url?.startsWith("https://calendar.google.com/")));
+
+  now += 1;
+  assert.deepEqual(cancelActions(await press("my_bookings")), ["cancel|future"]);
+  assert.deepEqual(await press("cancel|past-0"), []);
+  assert.equal(callbackText, telegramText.en.cancellationClosed);
+  assert.deepEqual(await press("cancel|future", 99), []);
+  assert.equal(callbackText, telegramText.en.notFound);
+  await press("cancel_confirm|future", 99);
+  assert.equal(callbackText, telegramText.en.cancelFailed);
+
+  now = Date.parse("2026-07-21T15:59:59.999Z");
+  assert.deepEqual((await press("cancel|future")).map(({ callback_data }) => callback_data),
+    ["cancel_confirm|future", "cancel_keep|future"]);
+  now += 1;
+  const finalHourButtons = await press("my_bookings");
+  assert.deepEqual(cancelActions(finalHourButtons), ["cancel|future"]);
+  assert.ok(finalHourButtons.some(({ url }) => url === meetUrl));
+  assert.ok(finalHourButtons.some(({ url }) => url?.startsWith("https://calendar.google.com/")));
+  assert.deepEqual(await press("cancel|future"), []);
+  assert.equal(callbackText, telegramText.en.cancellationClosed);
+  await press("cancel_confirm|future");
+  assert.equal(callbackText, telegramText.en.cancellationClosed);
+  assert.equal(await db.prepare("SELECT status FROM bookings WHERE id = 'future'").first("status"), "booked");
+
+  now = Date.parse("2026-07-21T17:00:00Z");
+  await press("my_bookings");
+  assert.deepEqual(messages.map(({ text }) => text), [telegramText.en.noBookings]);
+  const { results } = await db.prepare("SELECT status, attendance_status FROM bookings WHERE id = 'past-0'").all();
+  assert.deepEqual(results, [{ status: "booked", attendance_status: "attended" }]);
+});
+
+test("Email and admin cancellation enforce their Warsaw deadlines at confirmation", { timeout: 30_000 }, async (t) => {
+  const db = await localDb(t);
+  const env = {
+    DB: db,
+    ADMIN_EMAIL: "admin@example.test",
+    CANCEL_TOKEN_SECRET: "isolated-cancellation-secret-not-for-production",
+  };
+  let now = Date.parse("2026-07-21T15:59:59.999Z");
+  class Clock extends Date {
+    constructor(...args) { super(...(args.length ? args : [now])); }
+    static now() { return now; }
+  }
+  const load = loadBookingModules(env, undefined, { email: env.ADMIN_EMAIL, locale: "en" }, Clock);
+  const { POST: cancelByLink } = load("@/app/api/bookings/cancel/route");
+  const { POST: cancelByAdmin } = load("@/app/api/admin/bookings/cancel/route");
+  const { default: CancelPage } = load("@/app/CancelBookingPage");
+  const { default: ClassPage } = load("@/app/admin/classes/[sessionId]/page");
+  const { createCancellationToken, sha256 } = load("@/lib/security");
+  const bookingIds = ["a".repeat(40), "b".repeat(40)];
+  const nonce = "isolated-cancellation-nonce";
+  const nonceHash = await sha256(nonce);
+  const sessionId = "2026-07-21_beginner";
+  await db.batch(bookingIds.map((id) => db.prepare(`INSERT INTO bookings (
+    id, identity_key, source, attendee_name, attendee_email, class_date, class_type, class_time,
+    cancellation_nonce_hash, created_at, updated_at
+  ) VALUES (?, ?, 'email', 'Test Participant', ?, '2026-07-21', 'beginner', '19:00', ?, 0, 0)`)
+    .bind(id, id, `${id}@example.test`, nonceHash)));
+  const token = await createCancellationToken(bookingIds[0], nonce, env.CANCEL_TOKEN_SECRET);
+  const origin = "https://example.test";
+  const render = async (page) => new Response(await renderToReadableStream(await page)).text();
+  const emailPage = () => render(CancelPage({ locale: "en", searchParams: Promise.resolve({ token }) }));
+  const adminPage = () => render(ClassPage({ params: Promise.resolve({ sessionId }), searchParams: Promise.resolve({}) }));
+  const adminPost = (id) => cancelByAdmin(new Request(origin + "/api/admin/bookings/cancel", {
+    method: "POST",
+    body: new URLSearchParams({ booking_id: id, session_id: sessionId }),
+  }));
+  const outboxCount = () => db.prepare("SELECT count(*) AS count FROM notification_outbox").first("count");
+
+  assert.match(await emailPage(), /Confirm cancellation/u);
+  now += 1;
+  assert.match(await emailPage(), /Self-service cancellation is closed/u);
+  assert.doesNotMatch(await emailPage(), /Confirm cancellation/u);
+  const emailResponse = await cancelByLink(new Request(origin + "/api/bookings/cancel", {
+    method: "POST", body: new URLSearchParams({ token }),
+  }));
+  assert.match(emailResponse.headers.get("location"), /state=closed$/u);
+  assert.equal(await outboxCount(), 0);
+
+  assert.match(await adminPage(), /action="\/api\/admin\/bookings\/cancel"/u);
+  env.DB = concurrentDb(db);
+  const adminResponses = await Promise.all([adminPost(bookingIds[0]), adminPost(bookingIds[0])]);
+  env.DB = db;
+  assert.deepEqual(adminResponses.map((response) =>
+    new URL(response.headers.get("location")).searchParams.get("action")).sort(),
+  ["already_cancelled", "cancelled"]);
+  assert.equal(await outboxCount(), 2);
+  now = Date.parse("2026-07-21T17:00:00Z");
+  assert.doesNotMatch(await adminPage(), /action="\/api\/admin\/bookings\/cancel"/u);
+  assert.match((await adminPost(bookingIds[1])).headers.get("location"), /action=cancellation_closed$/u);
+  assert.equal(await outboxCount(), 2);
+  const { results } = await db.prepare("SELECT status, attendance_status FROM bookings ORDER BY id").all();
+  assert.deepEqual(results, [
+    { status: "cancelled", attendance_status: "unmarked" },
+    { status: "booked", attendance_status: "unmarked" },
+  ]);
+});
+
 test("Worker reads leave delivery untouched and the authenticated outbox job honors backoff", { timeout: 30_000 }, async (t) => {
   const db = await localDb(t);
   const env = {

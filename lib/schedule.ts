@@ -54,6 +54,11 @@ function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+export function getWarsawDateTime(now: Date): [date: string, time: string] {
+  const [year, month, day, time] = warsawDateParts(now);
+  return [isoDate(new Date(Date.UTC(year, month - 1, day))), time];
+}
+
 function timeInMinutes(time: string): number {
   const [hour, minute] = time.split(":").map(Number);
   return hour * 60 + minute;
