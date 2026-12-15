@@ -138,6 +138,80 @@ function concurrentDb(db) {
   };
 }
 
+test("Telegram Schedule follows the Warsaw booking window across months and years", { timeout: 30_000 }, async (t) => {
+  const db = await localDb(t);
+  const env = { DB: db, TELEGRAM_BOT_TOKEN: "schedule-test", TELEGRAM_WEBHOOK_SECRET: "schedule-secret" };
+  let now = "2026-11-27T12:00:00Z";
+  class Clock extends Date {
+    constructor(...args) { super(...(args.length ? args : [now])); }
+    static now() { return Date.parse(now); }
+  }
+  const calls = [];
+  const load = loadBookingModules(env, async (url, options) => {
+    assert.match(url, /^https:\/\/api\.telegram\.org\/botschedule-test\/(sendMessage|editMessageText|answerCallbackQuery)$/u);
+    calls.push({ method: url.split("/").at(-1), ...JSON.parse(options.body) });
+    return Response.json({ ok: true, result: true });
+  }, undefined, Clock);
+  const { POST } = load("@/app/api/telegram/webhook/route");
+  const { buildUpcomingSlots } = load("@/lib/schedule");
+  const { telegramText } = load("@/lib/telegram-language");
+  const action = ({ date, classType }) => `book|${date}|${classType}`;
+  const expected = () => Array.from(buildUpcomingSlots(), action);
+
+  async function schedule(data) {
+    calls.length = 0;
+    const from = { id: 42 };
+    const message = { chat: { id: 42 }, message_id: 1 };
+    const response = await POST(new Request("https://example.test/api/telegram/webhook", {
+      method: "POST",
+      headers: { "x-telegram-bot-api-secret-token": env.TELEGRAM_WEBHOOK_SECRET },
+      body: JSON.stringify(data
+        ? { callback_query: { message, from, data, id: "schedule-callback" } }
+        : { message: { ...message, from, text: "/schedule" } }),
+    }));
+    assert.equal(response.status, 200);
+    const { text, reply_markup } = calls.find(({ method }) => method === (data ? "editMessageText" : "sendMessage"));
+    const buttons = reply_markup.inline_keyboard.flat();
+    return {
+      text,
+      bookings: buttons.map(({ callback_data }) => callback_data).filter((value) => value?.startsWith("book|")),
+      navigation: buttons.filter(({ callback_data }) => callback_data === "page_info" || callback_data?.startsWith("schedule|")),
+    };
+  }
+
+  const first = await schedule();
+  assert.deepEqual(first.bookings.slice(0, 2), ["book|2026-11-28|experienced", "book|2026-12-01|beginner"]);
+  assert.deepEqual(first.bookings, expected().slice(0, 5));
+  assert.deepEqual(first.navigation.map(({ callback_data }) => callback_data), ["page_info", "schedule|1"]);
+  const second = await schedule("schedule|1");
+  assert.deepEqual(second.bookings, expected().slice(5));
+  assert.deepEqual(second.navigation.map(({ callback_data }) => callback_data), ["schedule|0", "page_info"]);
+  assert.deepEqual(await schedule("schedule|0"), first);
+
+  now = "2026-12-02T23:00:00Z"; // December 3 in Warsaw, January 2 is day 30.
+  const yearBoundary = [...(await schedule()).bookings, ...(await schedule("schedule|1")).bookings];
+  assert.deepEqual(yearBoundary, expected());
+  assert.equal(yearBoundary.at(-1), "book|2027-01-02|experienced");
+
+  now = "2026-11-28T06:59:59Z";
+  assert.equal((await schedule()).bookings[0], "book|2026-11-28|experienced");
+  now = "2026-11-28T07:00:00Z";
+  assert.equal((await schedule()).bookings[0], "book|2026-12-01|beginner");
+
+  async function cancel(slots) {
+    await db.batch(Array.from(slots, ({ date, classType, time }) =>
+      db.prepare(`INSERT INTO class_sessions
+        (id, class_date, class_type, class_time, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'cancelled', 0, 0)`)
+        .bind(`${date}_${classType}`, date, classType, time)));
+  }
+  const [next, ...remaining] = buildUpcomingSlots();
+  await cancel([next]);
+  assert.deepEqual((await schedule()).bookings, expected().slice(1, 6));
+  await cancel(remaining);
+  assert.deepEqual(await schedule(), { text: telegramText.en.noSlots, bookings: [], navigation: [] });
+});
+
 test("Telegram localizes menus, bookings, cancellation and reminders by account", { timeout: 30_000 }, async (t) => {
   const db = await localDb(t);
   const env = {

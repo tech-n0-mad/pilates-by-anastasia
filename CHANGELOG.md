@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-15
+
+### Changed
+
+- US-018: Telegram Schedule now shows the same rolling 30-day booking window as the website, including dates across month and year boundaries.
+
 ## 2026-12-11
 
 ### Changed

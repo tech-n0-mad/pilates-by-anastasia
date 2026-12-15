@@ -338,7 +338,6 @@ test("Telegram uses a compact schedule flow and safe bot menu", async () => {
     source("lib/telegram.ts"),
   ]);
   assert.match(webhook, /PAGE_SIZE = 5/);
-  assert.match(webhook, /warsawMonth/);
   assert.match(webhook, /schedule\|\$\{page/);
   assert.match(webhook, /editTelegramMessage/);
   assert.match(webhook, /discardAttachment/);

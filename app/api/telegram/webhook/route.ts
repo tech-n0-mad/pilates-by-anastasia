@@ -80,16 +80,6 @@ async function answerCallback(token: string, callbackId: string, text: string): 
   });
 }
 
-function warsawMonth(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Warsaw",
-    year: "numeric",
-    month: "2-digit",
-  }).formatToParts(now);
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${values.year}-${values.month}`;
-}
-
 async function scheduleKeyboard(env: TelegramEnv, locale: Locale, requestedPage = 0) {
   const cancelled = new Set(
     (await getSessionOverrides(env))
@@ -97,7 +87,6 @@ async function scheduleKeyboard(env: TelegramEnv, locale: Locale, requestedPage 
       .map((session) => session.id),
   );
   const slots = buildUpcomingSlots()
-    .filter((slot) => slot.date.startsWith(warsawMonth()))
     .filter((slot) => !cancelled.has(`${slot.date}_${slot.classType}`));
   const totalPages = Math.max(1, Math.ceil(slots.length / PAGE_SIZE));
   const page = Math.min(Math.max(requestedPage, 0), totalPages - 1);
