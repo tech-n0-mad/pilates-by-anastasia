@@ -16,8 +16,8 @@ Pilates by Anastasia is a bilingual website for online Mat Pilates classes. Engl
 Use a calm, friendly, professional voice that beginners can understand. Preserve the minimalist editorial design, readable type, accessible contrast and cream, warm peach, muted sage and deep green palette.
 
 - Keep the header sticky. The text brand `Pilates / by Anastasia` links to the top of the page.
-- Show `public/hero-shoulder-bridge-2.png` in a tall arch and `public/about-mat1-manual.png` in a softly rounded rectangle. Preserve their frames and intentional cropping.
-- Use `public/shoulder-bridge-logo.png` for the logo, `public/favicon.svg` for the tab icon, `public/og-en.png` for the default English link preview and `public/og.png` for Russian. Replace or regenerate brand assets only on explicit request.
+- Show `public/hero-shoulder-bridge-2.png` in a 1:1 arched frame and `public/about-mat1-manual.png` in a softly rounded rectangle. Preserve their frames and intentional cropping.
+- Use `public/shoulder-bridge-logo.png` for both the logo and favicon, `public/og-en.png` for the default English link preview and `public/og.png` for Russian. Replace or regenerate brand assets only on explicit request.
 - Give the primary action a dark green background, white text and softly rounded corners. Use a quieter text link with an arrow and a hover underline for secondary actions.
 
 ## Scheduling and bookings
@@ -44,7 +44,7 @@ Use a calm, friendly, professional voice that beginners can understand. Preserve
 ## Development and verification
 
 - Preserve the React/Next.js architecture and Sites configuration. Retain the package manager, lockfile and directory structure unless a change is necessary.
-- Run `npm test` after changes. It builds the project and checks key user journeys. Run `npm run lint` as needed.
+- Run `npm test` after changes. It builds the project and then runs Node tests that include source checks and behavioral scenarios with isolated data. Verification of the deployed site and live integrations requires separate checks. Run `npm run lint` as needed.
 - Check responsive layout, semantic markup, field labels, keyboard navigation and `prefers-reduced-motion`. Keep buttons, anchors and schedule controls functional.
 - Prefer existing project facilities over new dependencies. Inspect the implementation first and reuse its components and styles.
 
