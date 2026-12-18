@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-18
+
+### Changed
+
+- US-005: Updated project guidance to reflect the approved favicon and 1:1 hero frame and clarify what the local test suite verifies.
+
 ## 2026-12-15
 
 ### Changed
